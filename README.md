@@ -1,5 +1,7 @@
 # On the Brink
 
+[**Play in your browser**](https://xmo101.github.io/onthebrink/)
+
 A single-player, 3D inline skating game inspired by *Brink!* (1998). Skate to cover an $800 mortgage shortfall, decide whether to take a sponsorship and try to beat your best line. The riders, courses, dialogue, soundtrack and art are original. The story takes liberties with the film for gameplay.
 
 ## Play
@@ -51,6 +53,12 @@ npm run preview
 ```
 
 Stop the development server before using the preview on the same port. The production build is a portable `dist/index.html` containing the code, fonts, art and library notices. It requires no remote assets, accounts or backend. Any static HTTP server can serve the file.
+
+## Publishing
+
+Every push to `main` runs [Publish game](https://github.com/Xmo101/onthebrink/actions/workflows/pages.yml). It tests the game, builds the standalone HTML file and publishes it to GitHub Pages. The final check compares the live game with the build. Refresh the game after deployment to load the update.
+
+Keep source changes on `main` or a feature branch. The workflow manages the `gh-pages` branch and writes the deployed source revision to [version.txt](https://xmo101.github.io/onthebrink/version.txt).
 
 ## Working together
 
