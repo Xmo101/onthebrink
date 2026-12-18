@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 -12 1052 460" fill-rule="evenodd">
+  <title>On the Brink!</title>
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff78c"/>
+      <stop offset=".18" stop-color="#ffef10"/>
+      <stop offset=".48" stop-color="#ffbf00"/>
+      <stop offset=".76" stop-color="#ff7815"/>
+      <stop offset="1" stop-color="#ff4512"/>
+    </linearGradient>
+    <pattern id="screen" patternUnits="userSpaceOnUse" width="8" height="8">
+      <path fill="#ca3000" d="M0 0h2v2H0zm4 4h2v2H4z"/>
+    </pattern>
+    <g id="title">
+      <path d="M0 11L88 5Q171 0 169 65Q168 111 124 124Q172 129 170 180Q168 258 85 264L-5 270ZM67 58L66 107L78 106Q102 105 102 78Q102 55 80 57ZM65 159L63 214L77 213Q104 211 104 181Q104 157 79 158Z"/>
+      <path d="M182 5L273 1Q358 -3 353 74Q351 129 309 147L351 255L274 259L246 163L244 164L242 259L176 262ZM249 56L248 111L259 111Q285 110 285 80Q286 54 262 55Z"/>
+      <path d="M367 0L437 -2L429 254L359 256Z"/>
+      <path d="M453 -3L514 -4L561 122L559 -5L623 -6L619 253L555 252L510 126L510 253L446 254Z"/>
+      <path d="M637 -6L706 -6L703 98L752 -7L828 -9L756 113L825 257L743 254L705 153L703 154L704 253L635 253Z"/>
+      <path d="M846 -12L940 -30L897 174L841 181ZM830 196L901 189L895 253L825 260Z"/>
+    </g>
+    <path id="small" d="M0 23Q0 0 25 0Q50 0 50 23V52Q50 75 25 75Q0 75 0 52ZM19 21V54Q19 61 25 61Q31 61 31 54V21Q31 14 25 14Q19 14 19 21ZM58 1H75L90 39V1H107V74H90L75 38V74H58ZM133 1H182V17H167V74H148V17H133ZM190 1H209V29H221V1H240V74H221V45H209V74H190ZM249 1H290V16H268V29H287V44H268V58H291V74H249Z"/>
+  </defs>
+  <g transform="translate(78 140) rotate(-5.5) skewX(-16)" stroke-linejoin="round">
+    <!-- A cream keyline around the letters and the dark offset printing plate. -->
+    <g fill="#fffdf0" stroke="#fffdf0" stroke-width="28">
+      <use xlink:href="#title" x="10" y="14"/>
+      <use xlink:href="#title"/>
+      <use xlink:href="#small" x="200" y="-88"/>
+    </g>
+    <g fill="#042055" stroke="#042055" stroke-width="17">
+      <path d="M29 32H361V234H29Z"/>
+      <use xlink:href="#title" x="10" y="14"/>
+      <use xlink:href="#title"/>
+      <use xlink:href="#small" x="200" y="-88"/>
+      <path d="M204 -45L18 -40L205 -26ZM514 -49L764 -43L514 -30Z" stroke-width="10"/>
+    </g>
+    <use xlink:href="#small" x="200" y="-88" fill="#fffdf0"/>
+    <path fill="#fffdf0" d="M189 -43L-28 -41L188 -35ZM185 -29L63 -30L184 -24ZM506 -45L812 -44L506 -36ZM506 -29L718 -34L506 -24Z"/>
+    <use xlink:href="#title" fill="#c0270a" y="5"/>
+    <use xlink:href="#title" fill="url(#sun)"/>
+    <use xlink:href="#title" fill="url(#screen)" opacity=".35"/>
+    <path fill="#fffac4" d="M3 14L97 7L9 19L0 167ZM185 8L283 4L191 13L183 142ZM370 3L432 1L375 8L365 155ZM456 0L511 -1L460 6L452 168ZM562 -2L619 -3L569 4L565 84ZM640 -3H703L646 3L639 173ZM756 -4L821 -6L761 2L712 78ZM849 -10L936 -27L857 -5L845 145ZM834 198L898 192L839 204L830 251Z"/>
+  </g>
+</svg>

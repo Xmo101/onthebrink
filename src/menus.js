@@ -1,4 +1,5 @@
-import logo from './art/logo.png'
+import logo from './art/title.svg'
+import './title.css'
 import { icon } from './icons.js'
 import { savings, stages, chapter } from './courses.js'
 
@@ -12,14 +13,20 @@ const back = '<button class="return" data-action="back">' + icon('back') + ' Bac
 
 export function title(profile) {
   const { progress, tapes } = profile
+  const options = [
+    ['story', progress > 0 && progress < 4 ? 'Continue story' : 'Story mode'],
+    ['free', 'Free skate'], ['help', 'How to play'], ['tapes', 'Tape deck'],
+  ]
   return `<div class="splash">
-    <h1><img draggable="false" alt="On the Brink" src="${logo}"></h1>
-    ${deck([
-      ['story', progress > 0 && progress < 4 ? 'Continue story' : 'Story mode', 'flag'],
-      ['free', 'Free skate', 'skate'], ['help', 'How to play', 'pad']
-    ])}
+    <h1><img draggable="false" alt="On the Brink!" src="${logo}"></h1>
+    <nav class="chapters" aria-label="Main menu">
+      ${options.map(([action,label]) => `
+        <button data-action="${action}">
+          <span>${label}</span>
+          ${action === 'tapes' ? `<small>${icon('tape')}${tapes.length}/4</small>` : ''}
+        </button>`).join('')}
+    </nav>
     <aside class="keytips"><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>Enter</kbd> Select</aside>
-    <button class="locale" data-action="tapes">${icon('tape')} Tape deck <i>${tapes.length}/4</i></button>
   </div>`
 }
 

@@ -27,7 +27,6 @@ svg { width:1em;height:1em;flex:none;vertical-align:middle }
 h1,h2,h3,p { margin:0 }
 #game,#stage,#stage canvas,#hud,.cover,#screen,.splash { position:absolute;inset:0;width:100%;height:100%;overflow:hidden }
 #game { height:100dvh; isolation:isolate }
-.cover { background:#146ab5 url('./art/venice.png') center / 100% 100% no-repeat }
 #screen { display:grid;place-items:center }
 #game:not([data-view="home"]) #screen { background:rgba(6,14,34,.75); backdrop-filter:blur(5px); animation:reveal .2s ease }
 #game[data-view="play"] #screen { display:none }
@@ -42,14 +41,12 @@ h1,h2,h3,p { margin:0 }
 #utility button:active, .return:active { translate:0 2px }
 .return { position:absolute;top:max(3.2%,env(safe-area-inset-top));left:3%;display:flex;justify-content:center;gap:.45em;
   font-size:clamp(17px,1.4vw,36px);padding:0 1em;aspect-ratio:auto }
-.splash h1 { position:absolute;width:45.5%;top:6.7%;left:2.7%;animation:stamp .36s cubic-bezier(.2,.9,.38,1.12) }
-.splash img { width:100%;display:block }
 .deck { width:calc(28 * var(--u));display:flex;flex-direction:column;gap:calc(.2 * var(--u));transform:rotate(-3deg) }
-.splash .deck { position:absolute;left:7.5%;top:50.2%;width:29%;animation:shift .34s ease-out }
 .stroke { position:relative;display:flex;align-items:center;gap:.64em;isolation:isolate;text-align:left;
   height:calc(5.85 * var(--u));padding:0 12%;font:400 calc(2.42 * var(--u))/1 var(--display);letter-spacing:.02em;
   color:var(--paper);transition:transform .14s;white-space:nowrap }
-.stroke:before, .stroke:after,.keytips:before,.locale:before {
+.stroke:before,.stroke:after {
+  pointer-events:none;
   content:'';position:absolute;inset:0;z-index:-1;background:var(--ink);
   mask:var(--brush) center/100% 100% no-repeat
 }
@@ -62,27 +59,11 @@ h1,h2,h3,p { margin:0 }
 .stroke.selected:after { opacity:1 }
 .stroke.selected svg:last-child { opacity:1;animation:pulse .8s alternate infinite ease-in-out }
 .stroke:active { scale:.97 }
-.splash .stroke:nth-child(2) { margin-left:-1.5% }
-.splash .stroke:nth-child(3) { margin-left:-3% }
-.keytips,.locale { position:absolute;bottom:3.4%;display:flex;align-items:center;isolation:isolate }
-.keytips { left:2.25%;font-size:clamp(13px,1.12vw,30px);gap:.27em;text-transform:uppercase;letter-spacing:.05em;padding:.67em 1.9em }
-.keytips:before { opacity:.93 }
 kbd { display:inline-grid;place-items:center;color:var(--ink);background:var(--paper);
   font:700 .96em/1 var(--label);border-radius:3px;box-shadow:0 .1em 0 #bfbba8;padding:.14em .36em;min-width:1.35em;letter-spacing:0;text-transform:uppercase }
-.keytips kbd { font-size:.91em;margin:0 .12em }
-.keytips kbd:first-child { margin-right:-.1em }
-.keytips kbd:last-child { margin-left:1em }
-.locale { right:2%;font:400 clamp(15px,1.45vw,32px) var(--hand);color:var(--ink);padding:.42em 1.45em .43em 1.15em;
-  gap:.34em;transform:rotate(-4deg);bottom:4.2% }
-.locale:before { background:var(--gold) }
-.locale.selected:before,.locale:hover:before {background:var(--paper)}
-.locale.selected,.locale:hover {scale:1.08}
-.locale i { font-style:normal;margin-left:.13em }
-.locale svg { width:.92em;height:.92em }
 
 @keyframes pulse { to { transform:translateX(15%) } }
 @keyframes stamp { from { opacity:0;transform:scale(1.22) rotate(6deg) } }
-@keyframes shift { from { opacity:0;translate:-20% } }
 @keyframes reveal { from {opacity:0} }
 @keyframes in { from { opacity:0;translate:0 4%;scale:.96 } }
 
@@ -140,27 +121,8 @@ em { color:var(--gold);font-style:normal }
 .results { display:flex;border-block:.12em dashed var(--ink);margin-top:1.2em;padding:1em 0;text-transform:uppercase }
 .results div { flex:1 }
 .results strong { display:block;font:1.65em var(--display);color:#057279;transform:skew(-6deg) }
-@media (max-aspect-ratio: 3/2) {
-  .splash h1 { top:12% }
-  .cover { background-size:114% 100%;background-position:41% center }
-  .splash .deck { width:34% }
-  .splash .stroke { font-size:2.85vw;height:7vw }
-}
-@media (min-aspect-ratio: 19/10) {
-  .splash h1 { width:76dvh;left:calc(25% - 38dvh) }
-  .splash .deck { width:52dvh;left:calc(24% - 26dvh) }
-  .cover { background-size:100% 107%; background-position:center top }
-}
 @media (max-aspect-ratio: 1/1) {
   :root { --u:min(1.55vw,1.42dvh) }
-  .cover { background-size:auto 85%;background-position:68% top }
-  .cover:after { content:'';position:absolute;inset:0;background:linear-gradient(transparent 50%,#0b2b52bf 72%,#103260 84%),
-    radial-gradient(ellipse at top left,#00b6c9 0%,#00b6c9bb 19%,transparent 46%) }
-  .splash h1 { top:5%;left:4%;width:min(52%,46dvh) }
-  .splash .deck { left:18%;width:61%;top:55%;gap:.7dvh }
-  .splash .stroke { height:9dvh;font-size:min(5.5vw,3.8dvh) }
-  .keytips { display:none }
-  .locale { right:50%;translate:50%;bottom:4%;white-space:nowrap }
   #utility { top:2%;right:4% }
   .return { top:2%;left:4% }
   .sheet,.browse { font-size:min(2.42vw,1.36dvh) }
@@ -186,12 +148,7 @@ em { color:var(--gold);font-style:normal }
   .bindings div { font-size:1.25em;min-height:2.3em }
 }
 @media (max-aspect-ratio: 2/3) {
-  .cover { background-size:auto 60%;background-position:83% 11dvh }
-  .cover:after { background:linear-gradient(#0767ba 9%,transparent 14%,transparent 51%,#103260 69%,#071025) }
-  .splash h1 { width:min(65%,30dvh);top:2.5%;left:1.6% }
   #utility { flex-direction:column }
-  .splash .deck { width:73%;left:11%;top:59% }
-  .splash .stroke { font-size:6vw;height:8.4dvh }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation:none!important;transition:none!important }
@@ -211,12 +168,6 @@ em { color:var(--gold);font-style:normal }
 .contracts b { display:flex;align-items:center;justify-content:space-between;background:#ffffff22;padding:.4em .65em }
 .contracts .selected { transform:rotate(-2deg) scale(1.03) }
 .contracts .selected b { background:var(--gold);color:var(--ink) }
-@media (aspect-ratio > 1/1) and (max-aspect-ratio: 3/2) {
-  .cover { background-size:114% 100%; background-position:30% center }
-  .splash .deck { top:49%;width:31% }
-  .splash .stroke { font-size:2.5vw;height:7vw }
-  .splash h1 { top:10%;width:50% }
-}
 @media (max-aspect-ratio:1/1) {
  .offer,.collection { width:35em }
  .offer .contracts { grid-template-columns:1fr;gap:1.4em }
@@ -226,20 +177,10 @@ em { color:var(--gold);font-style:normal }
  .sleeves h3,.sleeves article div { font-size:1.15em }
  .instructions .bindings { flex:1 }
 }
-@media (max-aspect-ratio:2/3) {
- .splash .deck { width:74%;left:11%;top:59% }
- .locale { font-size:min(4.8vw,2.3dvh) }
-}
 @media (max-height:510px) and (orientation:landscape) {
- .splash .deck { width:54dvh;left:8%;top:49% }
- .splash .stroke { font-size:4.45dvh }
- .keytips { display:none }
  .sheet, .browse { font-size:min(1.72vw,2.67dvh) }
  #utility button,.return { height:9dvh;font-size:5dvh }
  #utility { right:1.5% }
  .return { left:1.5%;font-size:3.7dvh }
-}
-@media (min-aspect-ratio: 23/10) {
- .cover {background-size:100% 120%;background-position:center 10%}
 }
 @media (prefers-reduced-motion:reduce) { .contracts button {transition:none} }
