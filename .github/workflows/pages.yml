@@ -59,11 +59,17 @@ jobs:
             git commit -m "Publish game from $GITHUB_SHA"
             git push origin HEAD:gh-pages
           fi
-      # Pushes made with GITHUB_TOKEN can skip the automatic Pages build.
-      - name: Request a Pages build
+      # A second request cancels an in-flight Pages build for the same commit.
+      - name: Request a build only if Pages skipped the branch push
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+        run: |
+          sleep 10
+          builds="repos/$GITHUB_REPOSITORY/pages/builds"
+          latest=$(gh api "$builds/latest" --jq 'select(.status != "errored") | .commit')
+          if [ "$latest" != "$(git rev-parse HEAD)" ]; then
+            gh api --method POST "$builds"
+          fi
       - name: Verify the live game
         run: |
           site="https://xmo101.github.io/onthebrink/"
