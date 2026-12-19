@@ -40,6 +40,8 @@ A trick button on flat ground starts a hop. Tap different tricks on a rail to sw
 | Canyon Road | With Pup ’n’ Suds, clear six gravel patches. With X-Bladz, finish within 28 seconds. | $200 |
 | Sunset Vert | Match four crew calls and earn 12,000 points in 45 seconds. Your last jump counts. | $400 |
 
+The two downhills and the halfpipe run on the force model in `physics.js`. On the halfpipe you drop in from the deck, and air comes from pumping: press **Space** as you climb a wall to straighten up through the curve and pop off the lip.
+
 Check **Tape Deck** for hints. Collect the four VHS tapes across either mode to unlock Silver Skates in Free Skate. The game saves story progress, the team choice, tapes, best scores and the audio setting in local storage under `onthebrink:profile:v2`. The save belongs to the current browser and origin. Private browsing and local file settings may limit persistence.
 
 ## Run from source
