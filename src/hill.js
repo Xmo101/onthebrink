@@ -15,6 +15,9 @@ export function initHill(r, course) {
   r.base = course.baseAt(r.d)
   r.grade = course.gradeAt(r.d)
   r.sprint = {}
+  r.gapCount = 0
+  r.crossing = null
+  for (const zone of course.gaps) zone.used = false
 }
 
 function crash(r, cause) {
@@ -203,6 +206,21 @@ export function hillStep(r, dt, keys) {
       r.d = next.pit.exit
       r.y = 0
     }
+  }
+  // Gaps: enter one off the ground and stay off it to the far side.
+  const flying = r.playerAir || !!r.grind
+  if (r.crossing) {
+    const zone = r.crossing
+    if (!flying || r.hit) r.crossing = null
+    else if (r.d >= zone.d1) {
+      zone.used = true
+      r.crossing = null
+      r.gapCount++
+      r.addMove(zone.name, zone.points)
+      r.emit('trick')
+    }
+  } else if (flying && !r.hit) {
+    r.crossing = r.course.gaps.find(zone => !zone.used && r.d >= zone.d0 - .6 && r.d < zone.d0 + .6 && r.x >= zone.x0 && r.x <= zone.x1) || null
   }
   r.buffer = Math.max(0, r.buffer - dt)
   r.base = baseAt(r.d)
