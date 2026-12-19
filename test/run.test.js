@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Run, pipe } from '../src/run.js'
 import { savings, stages } from '../src/courses.js'
+import { ride } from './ride.js'
 
 const dt = 1 / 120
 const empty = new Set()
@@ -14,6 +15,8 @@ function step(run, seconds, keys = empty) {
 // Play from the start using only inputs available to the rider. React every
 // tenth of a second so successful runs don't require frame-perfect jumps.
 function play(run) {
+  // The first chapter is the downhill, which is steered along a line.
+  if (run.hill) return assert.equal(ride(run).done, true)
   while (!run.done && run.time < 90) {
     const danger = run.features.some(f =>
       ['gravel', 'hurdle'].includes(f.type) && Math.abs(run.x - f.x) <= f.width / 2 &&
@@ -49,7 +52,7 @@ test('coasting or just holding accelerate cannot win any story event', () => {
   for (const [i, sponsored] of [[0], [1], [2], [2, true], [3]]) {
     for (const keys of [empty, push]) {
       const run = new Run(i, false, undefined, sponsored)
-      step(run, 90, keys)
+      step(run, run.hill ? 150 : 90, keys)
       assert.ok(run.done && !run.won, run.stage.event)
       if (i === 2) assert.equal(run.cleared + run.wipeouts, 8)
     }
@@ -57,7 +60,7 @@ test('coasting or just holding accelerate cannot win any story event', () => {
 })
 
 test('a Soul Grind links into an air trick and banks only after landing', () => {
-  const session = new Run(0)
+  const session = new Run(0, true)
   step(session, .4, new Set(['left', 'push']))
   step(session, .5, push)
   assert.ok(session.grind)
@@ -75,7 +78,7 @@ test('a Soul Grind links into an air trick and banks only after landing', () => 
 })
 
 test('trick buffering rewards varied moves and discounts repeats', () => {
-  const run = new Run(0)
+  const run = new Run(0, true)
   run.action('jump')
   run.action('spin')
   step(run, .2)
@@ -152,7 +155,7 @@ test('the pipe is symmetric, flat at the base and vertical at each lip', () => {
 
 test('a tap starts a trick, and a held link risks the unbanked points', () => {
   const link = new Set(['push','link'])
-  const run = new Run(0)
+  const run = new Run(0, true)
   run.action('flip')
   step(run, .8, link)
   assert.ok(run.manual && run.combo.includes('Backflip'))
@@ -172,7 +175,7 @@ test('a tap starts a trick, and a held link risks the unbanked points', () => {
 })
 
 test('repeating one flat trick loses value and cannot supply a permanent boost', () => {
-  const run = new Run(0)
+  const run = new Run(0, true)
   run.action('flip')
   step(run, .8)
   const first = run.score
@@ -185,7 +188,7 @@ test('repeating one flat trick loses value and cannot supply a permanent boost',
 test('a repeated jump and flip without steering fails every story challenge', () => {
   for (const i of stages.keys()) {
     const run = new Run(i)
-    while (!run.done && run.time < 90) {
+    while (!run.done && run.time < (run.hill ? 200 : 90)) {
       run.action('jump')
       run.action('flip')
       step(run, .1, push)
@@ -195,7 +198,7 @@ test('a repeated jump and flip without steering fails every story challenge', ()
 })
 
 test('steering responds in the first frame and reverses in under 50 ms', () => {
-  const run = new Run(0)
+  const run = new Run(0, true)
   const right = new Set(['right'])
   step(run,1/60,right)
   assert.ok(run.x > .04)

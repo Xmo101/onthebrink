@@ -14,7 +14,7 @@ const sound = new Sound()
 const sky = new Image()
 sky.src = sunset
 const stateKey = 'onthebrink:profile:v2'
-const profile = { progress: 0, parkBest: 0, records: [0, 0, 0, 0], tapes: [], muted: false, sponsored: false }
+const profile = { progress: 0, parkBest: 0, hillBest: 0, records: [0, 0, 0, 0], tapes: [], muted: false, sponsored: false }
 try {
   const data = JSON.parse(localStorage.getItem(stateKey))
   if (data && Number.isInteger(data.progress) && data.progress >= 0 && data.progress <= 4 &&
@@ -93,6 +93,7 @@ function action(a) {
       else game.requestFullscreen?.().catch(() => {})
       break
     case 'park': start(4,false); break
+    case 'hill': start(5,false); break
     case 'practice': start(4,true); break
     case 'story':
       story()
@@ -253,7 +254,10 @@ function resume() {
 }
 function finish() {
   cancelAnimationFrame(frame)
-  if (run.park) {
+  if (run.trial) {
+    record = run.finish !== undefined && (!profile.hillBest || run.finish < profile.hillBest)
+    if (record) profile.hillBest = run.finish
+  } else if (run.park) {
     record = !run.free && run.score > profile.parkBest
     if (record) profile.parkBest = run.score
   } else {
@@ -264,7 +268,7 @@ function finish() {
   save()
   sound.setMode('results')
   sound.play(run.won || run.free ? 'win' : 'loss')
-  show('results', menus.results(run, record, profile.parkBest))
+  show('results', menus.results(run, record, run.trial ? { hill: profile.hillBest } : profile.parkBest))
 }
 
 // Finish each frame at the display timestamp, including at 90/144 Hz.

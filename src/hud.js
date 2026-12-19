@@ -157,12 +157,13 @@ export class HUD {
   draw(countdown) {
     const r = this.run, e = this.refs
     const goal = r.stage.target || 0
-    const limit = r.vert || r.park ? r.stage.seconds : r.index === 2 && r.sponsored ? r.stage.limit : 0
+    const limit = r.vert || r.park ? r.stage.seconds : r.hill || (r.index === 2 && r.sponsored) ? r.stage.limit : 0
     const seconds = limit && !r.free ? Math.max(0, Math.ceil(limit - (r.finish ?? r.time))) : r.time
     text(e['.time'], pad(seconds / 60) + ':' + pad(seconds % 60))
     text(e['.score strong'],fmt(r.score))
     let task
-    if (r.park) task = 'Paws ' + r.pawCount + '/5' + (r.free ? '' : '  •  ' + fmt(goal))
+    if (r.trial) task = 'Beat ' + r.stage.limit + ' seconds'
+    else if (r.park) task = 'Paws ' + r.pawCount + '/5' + (r.free ? '' : '  •  ' + fmt(goal))
     else if (r.index === 0) task = r.free ? 'Free skate' : 'Grind ' + Math.min(2,r.grinds) + '/2  •  ' + fmt(goal)
     else if (r.index === 1) task = ['1st','2nd','3rd'][r.place-1] + ' / 3'
     else if (r.index === 2) task = r.sponsored ? 'Time trial' : r.cleared + ' / ' + (r.free ? 8 : 6) + ' clear'
@@ -208,8 +209,7 @@ export class HUD {
       r.playerAir && !r.pending && r.score < 1200 ? 'Pull a trick!' :
       r.park && r.time < 8 && !r.playerAir && !r.grind ?
         (this.touch.matches ? 'Slide on the bolt to steer' : 'Follow the gold paws') :
-      !r.free && r.index === 0 && r.grinds < 2 && r.d > 68 && r.d < 94 ? 'Aim for the right rail!' :
-      !r.free && r.index === 0 && r.grinds < 2 && r.d > 124 && r.d < 155 ? 'Rail on the right!' :
+      r.hill && !r.trial && r.grinds < 2 && r.time > 5 && !r.grind && !r.playerAir ? 'Line up with a rail to grind!' :
       r.index === 1 && r.time > 2 && r.time < 4 && r.speed < 15 ? 'Hold accelerate!' : ''
     text(e['.callout'], (r.grind || !r.pending && r.time >= this.until) && countdown < -.45 ? hint : '')
     e['.callout'].classList.toggle('over-line', !!r.pending)

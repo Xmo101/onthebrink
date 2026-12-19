@@ -1,6 +1,8 @@
 import { course, chapter, park } from './courses.js'
 import { moveRivals } from './race.js'
 import { initPark, parkStep } from './park.js'
+import { initHill, hillStep } from './hill.js'
+import { hill } from './hill-layout.js'
 import { clamp, approach, gravity, balanceTime } from './motion.js'
 export { clamp } from './motion.js'
 
@@ -30,12 +32,16 @@ export class Run {
     this.index = index
     this.sponsored = sponsored && !free
     this.park = index === 4
-    this.stage = this.park ? park : chapter(index, this.sponsored)
+    // The downhill is its own time trial and the first chapter of the story.
+    this.trial = index === 5
+    this.hill = this.trial || (index === 0 && !free)
+    this.stage = this.park ? park : this.trial ? hill : chapter(index, this.sponsored)
+    if (this.hill && !this.trial) this.stage = { ...this.stage, length: hill.length }
     this.free = free
     this.silver = free && silver
     this.vert = index === 3
     this.cruise = index === 0 && free
-    this.features = course(index)
+    this.features = this.hill ? [] : course(index)
     this.emit = emit
     this.x = this.y = this.d = this.speed = this.vx = this.vy = 0
     this.score = this.time = this.phase = this.steer = 0
@@ -56,6 +62,7 @@ export class Run {
     this.chain = this.repeat = 0
     this.previous = ''
     if (this.park) initPark(this)
+    if (this.hill) initHill(this)
   }
 
   get place() {
@@ -221,9 +228,11 @@ export class Run {
       this.queueTime = .42
       return
     }
+    // Spots on the force model bring their own gravity.
+    const g = this.gravity || gravity
     const remaining = this.vert || this.wall
       ? this.duration - this.flight
-      : (this.vy + Math.sqrt(this.vy ** 2 + 2 * gravity * this.y)) / gravity
+      : (this.vy + Math.sqrt(Math.max(0, this.vy ** 2 + 2 * g * this.y))) / g
     if (remaining < .13) return
     let move = key
     if (key === 'grab' && Math.abs(this.steer) > .35) move = this.steer < 0 ? 'leftGrab' : 'rightGrab'
@@ -267,6 +276,7 @@ export class Run {
     this.steer = approach(this.steer, this.inputX, 30, dt)
     this.phase += dt * (5.8 + this.speed * .22)
     if (this.park) parkStep(this, dt, keys)
+    else if (this.hill) hillStep(this, dt, keys)
     else if (this.vert) this.vertStep(dt, keys)
     else this.streetStep(dt, keys)
 
@@ -283,11 +293,12 @@ export class Run {
 
   metGoal() {
     switch (this.index) {
-      case 0: return this.grinds >= 2 && this.score >= this.stage.target
+      case 0: return this.grinds >= 2 && this.score >= this.stage.target && (this.finish ?? this.time) <= this.stage.limit
       case 1: return this.place === 1
       case 2: return this.sponsored ? this.finish <= this.stage.limit : this.cleared >= this.stage.target
       case 3: return this.callCount >= 4 && this.score >= this.stage.target
       case 4: return this.pawCount === this.paws.length && this.score >= this.stage.target
+      case 5: return this.finish <= this.stage.limit
     }
   }
 

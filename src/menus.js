@@ -14,7 +14,7 @@ const back = '<button class="return" data-action="back">' + icon('back') + ' Bac
 export function title(profile) {
   const { progress, tapes } = profile
   const options = [
-    ['park', 'Skate park'],
+    ['park', 'Skate park'], ['hill', 'Downhill run'],
     ['story', progress > 0 && progress < 4 ? 'Continue story' : 'Story mode'],
     ['free', 'Free skate'], ['help', 'How to play'], ['tapes', 'Tape deck'],
   ]
@@ -107,6 +107,8 @@ export function controls() {
         ${(keys + (alt ? ' / ' + alt : '')).split(' ').map(k => k === '/' ? k : '<kbd>'+k+'</kbd>').join(' ')}
         </span>${label}</div>`).join('')}</div>
       <article>
+        <h3>Downhill run</h3>
+        <p>Sundown Grade is one long hill to the pier. Each fork has a fast line and a high-scoring one: rooftops, rail chains, gaps and kickers. Clear the canal by the bridge or a kicker.</p>
         <h3>Skate park</h3>
         <p>Push, turn and brake to explore. Collect gold paws for 1,000 each. Jump near a ramp’s peak for extra air.</p>
         <h3>Chain your tricks</h3>
@@ -128,6 +130,20 @@ export function paused(run) {
 
 export function results(run, record, parkBest) {
   const { free, index, score, time, stage, won, bestCombo } = run
+  if (run.trial) {
+    const made = run.finish <= stage.limit
+    return `<div class="sheet recap">
+      <div class="eyebrow">${stage.event} &nbsp; / &nbsp; Best time &nbsp; ${parkBest.hill ? parkBest.hill.toFixed(2) + 's' : 'none yet'}</div>
+      <h2>${made ? 'Made the pier!' : 'So close!'}</h2>
+      <p>${made ? 'Now try another line. The rooftops and the rail chain score higher, the streets are faster.' : stage.goal + ' ' + stage.tip}</p>
+      <div class="results">
+        <div>${record ? 'New best!' : 'Time'}<strong>${run.finish.toFixed(2)}s</strong></div>
+        <div>Score<strong>${number(score)}</strong></div>
+        <div>Best combo<strong>${number(bestCombo)}</strong></div>
+      </div>
+      ${deck([['hill', 'Run it again'], ['home','Main menu']])}
+    </div>`
+  }
   if (run.park) {
     const title = free ? 'Session over' : won ? 'Clean sweep!' : 'Time’s up!'
     const info = free ? 'Take the same lines into the 75-second jam.' :

@@ -2,10 +2,10 @@
 // The two routes through chapter three lead to the same mortgage payment.
 export const stages = [
   {
-    name: 'Venice Beach', event: 'Soul Skaters', kind: 'Boardwalk', length: 620, prize: 100, target: 5000,
+    name: 'Venice Beach', event: 'Soul Skaters', kind: 'Boardwalk', length: 620, prize: 100, target: 5000, limit: 90,
     story: 'Dad threw his back out. We’re $800 short on the mortgage, and my shift washing dogs won’t cover it. The crew talked Pup ’n’ Suds into sponsoring our first jam. Now we have to give them a show.',
-    goal: 'Grind 2 rails and score 5,000.',
-    tip: 'Ride the first ramp into the middle rail. Then steer right for the next one. Tap tricks while grinding for extra points.',
+    goal: 'Grind 2 rails, score 5,000 and reach the pier in 90 seconds.',
+    tip: 'The hill to the pier forks all the way down. Line up with a rail to lock on, tap tricks while grinding and pump off the kickers.',
     tape: 'The original four', hint: 'Ride the right rail just past the first hurdle.',
     note: 'A sun-bleached label reads “Peter, Jordy, Gabriella & B.” Below it, in a different pen, “SOUL SKATERS.” No sponsors on this one.',
   },

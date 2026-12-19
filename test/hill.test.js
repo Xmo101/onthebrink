@@ -1,0 +1,87 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Run } from '../src/run.js'
+import { hill, halfWidth, pads, rails, surface, baseAt, gradeAt } from '../src/hill-layout.js'
+import { ride, street, rooftops } from './ride.js'
+
+test('a clean line down the main street makes the pier in time', () => {
+  const events = {}
+  const run = ride(new Run(5, false, name => events[name] = (events[name] || 0) + 1), street)
+  assert.equal(run.won, true)
+  assert.equal(run.wipeouts, 0)
+  assert.ok(run.finish < hill.limit - 2 && run.finish > 50, 'finished in ' + run.finish)
+  assert.ok(run.grinds >= 6 && events.perfect >= 3 && run.score > 15000)
+})
+
+test('the rooftop line is a different route that also finishes', () => {
+  // Height above the hill shows the two lines really diverge.
+  const height = line => {
+    let highest = 0
+    const run = ride(new Run(5), line, true, r => {
+      if (r.d > 165 && r.d < 300 && !r.playerAir) highest = Math.max(highest, r.y)
+    })
+    assert.equal(run.done, true)
+    return highest
+  }
+  assert.ok(height(rooftops) >= 3.2)
+  assert.ok(height(street) < 2.5)
+})
+
+test('holding accelerate straight down is too slow, and so is coasting', () => {
+  for (const keys of [['push'], []]) {
+    const run = new Run(5)
+    const held = new Set(keys)
+    while (!run.done && run.time < 200) run.step(1 / 120, held)
+    assert.ok(run.done && !run.won && run.finish > hill.limit)
+  }
+})
+
+test('the canal needs the bridge or enough speed off a kicker', () => {
+  const at = (x, speed) => {
+    const run = new Run(5)
+    Object.assign(run, { x, d: 760, speed, angle: 0 })
+    const keys = new Set(speed > 10 ? ['push'] : [])
+    while (run.d < 815 && run.time < 20) run.step(1 / 120, keys)
+    return run.wipeouts
+  }
+  assert.equal(at(0, 20), 0)      // the bridge
+  assert.equal(at(10, 21), 0)     // a kicker at full speed
+  assert.equal(at(-6, 20), 1)     // neither
+  assert.equal(at(10, 8), 1)      // a kicker without the speed
+})
+
+test('the course data is consistent', () => {
+  assert.equal(baseAt(0), 0)
+  assert.ok(baseAt(hill.length) < -150 && gradeAt(360) > gradeAt(100))
+  for (const f of rails) {
+    assert.ok(f.d1 > f.d0 && Math.abs(f.x0) < halfWidth && Math.abs(f.x1) < halfWidth)
+    assert.ok(f.d1 <= hill.length)
+  }
+  for (const p of pads) assert.ok(p.x0 >= -halfWidth && p.x1 <= halfWidth && p.d1 > p.d0)
+  assert.equal(surface(halfWidth + 1, 100).h, 99)
+  assert.ok(surface(0, 797).h === 0 && surface(8, 797).h < -3)
+})
+
+test('random skating stays on the hill and always reaches the pier', () => {
+  let seed = 11
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
+  for (let trial = 0; trial < 4; trial++) {
+    const run = new Run(5)
+    const keys = new Set()
+    for (let frame = 0; !run.done && frame < 120 * 400; frame++) {
+      if (frame % 30 === 0) {
+        keys.clear()
+        if (random() < .85) keys.add('push')
+        if (random() < .08) keys.add('brake')
+        if (random() < .6) keys.add(random() < .5 ? 'left' : 'right')
+        if (random() < .25) run.action('jump')
+        if (random() < .25) run.action(['spin', 'grab', 'flip'][Math.floor(random() * 3)])
+        if (random() < .2) keys.add('link')
+      }
+      run.step(1 / 120, keys)
+      assert.ok(Number.isFinite(run.x + run.d + run.y + run.speed + run.angle + run.score))
+      assert.ok(Math.abs(run.x) <= halfWidth && run.y > -4 && run.y < 20)
+    }
+    assert.equal(run.done, true)
+  }
+})
