@@ -10,9 +10,16 @@ const white = 0xfffcf1, rubber = 0x141621, silver = 0xb4bfd1, orange = 0xff6512
 // position of the garment, even during flips. The inverted contour darkens in
 // shade and catches the same directional light as the rest of the scene.
 function skateMaterial() {
-  const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 19 })
+  // Derive flat normals in the fragment shader. Adjacent faces keep their
+  // crisp facets while sharing vertices and bone lookups.
+  const material = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 19 })
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
+      // Every piece is rigidly attached to one bone. Keep the standard skin
+      // attributes for the depth pass, but fetch only one matrix here.
+      .replace('#include <skinbase_vertex>', 'mat4 rigid = bindMatrixInverse * getBoneMatrix(skinIndex.x) * bindMatrix;')
+      .replace('#include <skinnormal_vertex>', 'objectNormal = mat3(rigid) * objectNormal;')
+      .replace('#include <skinning_vertex>', 'transformed = (rigid * vec4(transformed, 1.)).xyz;')
       .replace('#include <common>', `#include <common>
         attribute float surface;
         varying vec4 vGear;`)
@@ -63,8 +70,8 @@ function skateMaterial() {
 // The pieces are authored in bone space. One mesh and a rigid weight per vertex
 // keep the sharp illustrated edges, even when knees and elbows fold up for grabs.
 // Surface codes are -1 ink, 0 matte, 1 fabric, 2 armor, 3 silver, 4 cyan trim.
-function makeKit() {
-  const positions = [], colors = [], joints = [], bones = [], surfaces = []
+function makeKit(rival) {
+  const positions = [], colors = [], joints = [], bones = [], surfaces = [], indices = []
   let surface = 0
   const palette = new Map()
   const rotation = new THREE.Euler()
@@ -76,19 +83,33 @@ function makeKit() {
     return bone
   }
 
-  function face(color, a, b, c, d) {
-    if (!palette.has(color)) palette.set(color, new THREE.Color(color))
-    const { r, g, b: blue } = palette.get(color)
-    for (const p of d ? [a, b, c, a, c, d] : [a, b, c]) {
-      positions.push(p.x, p.y, p.z)
-      colors.push(r, g, blue)
-      surfaces.push(color === 0x0d1228 ? -1 : surface)
-      joints.push(bones.length - 1, 0, 0, 0)
+  // Construction points belong to a single primitive. Reuse each until
+  // its paint changes, e.g. where cloth meets the edge of a sleeve.
+  function vertex(p, color) {
+    if (p.index !== undefined && p.paint === color) return p.index
+    let rgb = palette.get(color)
+    if (!rgb) {
+      rgb = new THREE.Color(color)
+      palette.set(color, rgb)
     }
+    p.paint = color
+    p.index = surfaces.length
+    positions.push(p.x, p.y, p.z)
+    colors.push(Math.round(rgb.r * 65535), Math.round(rgb.g * 65535), Math.round(rgb.b * 65535))
+    surfaces.push(color === 0x0d1228 ? -1 : surface)
+    joints.push(bones.length - 1, 0, 0, 0)
+    return p.index
+  }
+
+  function face(color, a, b, c, d) {
+    const first = vertex(a, color), third = vertex(c, color)
+    indices.push(first, vertex(b, color), third)
+    if (d) indices.push(first, third, vertex(d, color))
   }
 
   // Cross-sections run from bottom to top, as [height, x radius, z radius, z offset, x offset].
   function loft(paint, sections, sides = 10, roundness = 1, line = 0, drape = null) {
+    if (rival) sides = Math.min(8, sides)
     // Inverted shells put a thin ink stroke on the larger silhouettes without
     // another shader pass or screen-space postprocess.
     if (line) {
@@ -118,7 +139,8 @@ function makeKit() {
   }
 
   function oval(color, x, y, z, rx, ry = rx, rz = rx, sides = 8) {
-    loft(color, [-0.97, -0.55, 0.08, 0.64, 0.98].map(t => {
+    const rows = rival ? [-.93, 0, .93] : [-.97, -.55, .08, .64, .98]
+    loft(color, rows.map(t => {
       const r = sqrt(1 - t * t)
       return [y + t * ry, rx * r, rz * r, z, x]
     }), sides)
@@ -139,14 +161,14 @@ function makeKit() {
 
   function finish() {
     const geo = new THREE.BufferGeometry()
-    const weights = new Float32Array(joints.length)
+    const weights = new Uint8Array(joints.length)
     for (let i = 0; i < weights.length; i += 4) weights[i] = 1
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joints, 4))
+    geo.setIndex(indices)
+    geo.setAttribute('color', new THREE.Uint16BufferAttribute(colors, 3, true))
+    geo.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(joints, 4))
     geo.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4))
-    geo.setAttribute('surface', new THREE.Float32BufferAttribute(surfaces, 1))
-    geo.computeVertexNormals()
+    geo.setAttribute('surface', new THREE.Int8BufferAttribute(surfaces, 1))
     const mesh = new THREE.SkinnedMesh(geo, skateMaterial())
     mesh.add(...bones)
     mesh.bind(new THREE.Skeleton(bones))
@@ -185,9 +207,14 @@ function jersey(kit, team) {
     [.482,.118,.106], [.51,.111,.1], [.524,.089,.081], [.608,.072,.071]
   ])
 
-  // Varsity numerals follow the curve of the jersey. The other crew wears a slash X.
+  // Follow the curve of the jersey with a paw, varsity numerals or a slash X.
   const back = (x, y, lift) => V(x + .15 * (y - .276), y, .14 - Math.max(0, Math.abs(x) - .059) * .19 + lift)
-  if (!rival) {
+  if (team.teammate) {
+    oval(trim,0,.261,.139,.082,.064,.012)
+    for (const x of [-.096,-.034,.034,.096]) {
+      oval(trim,x,.397-.58*Math.abs(x),.144,.025,.036,.012,6)
+    }
+  } else if (!rival) {
     const digit = (x, nine, color, shadow) => {
       const p = (u, v) => back(x + .009 * u + shadow, .284 + .009 * v - shadow, .008 - shadow)
       const ring = (u, v, h, cut) => [
@@ -226,11 +253,11 @@ function jersey(kit, team) {
   box(print,0,.298,-.146,.307,.056,.012,0,0,-.22)
   box(trim,0,.248,-.145,.302,.012,.015,0,0,-.22)
   oval(white,-.087,.40,-.141,.05,.05,.011)
-  if (rival || team.sponsored) {
+  if ((rival || team.sponsored) && !team.teammate) {
     for (const s of [-1,1]) box(away.print,-.087,.4,-.155,.017,.079,.004,0,0,s*.77)
   } else {
     paw(-.087,.4,-.154,ink)
-    paw(0,.437,.138,ink)
+    if (!team.teammate) paw(0,.437,.138,ink)
   }
 }
 
@@ -253,7 +280,7 @@ function head(kit, team) {
     box(ink, s * .127, -.052, -.067, .017, .155, .021, .54, 0, -.205*s)
     box(ink, s * .137, -.042, .028, .019, .179, .019, -.78, 0, -.34*s)
     box(ink, s * .072, -.149, -.09, .104, .026, .024, 0, -.23*s, .33*s)
-    for (let j=0; j<6; ++j) {
+    for (let j=0; j<6; j+=rival ? 2 : 1) {
       const theta = j * .365
       const t = rival ? .036 : .047
       oval(hair, s * .141*cos(theta), -.042 + .032*cos(j*4) + .015*j,
@@ -302,7 +329,9 @@ function head(kit, team) {
   for (const s of [-1, 1]) {
     box(ink, .173*s, .13, -.041, .019, .025, .079, 0, -.15*s, .345*s)
     box(ink, .159*s, .146, .083, .019, .024, .058, .16, -.37*s, .345*s)
-    if (rival) {
+    if (team.teammate) {
+      box(team.print, .192*s, .079, .018, .016, .038, .117, .21)
+    } else if (rival) {
       box(white, .192*s, .078, .018, .016, .038, .117, .21)
       for (let k=-1; k<=1; ++k) box(ink, .201*s, .078+.006*k, .018 + .027*k, .007, .026, .014, -.285)
     } else {
@@ -317,9 +346,11 @@ function head(kit, team) {
       const center = V(s*.183,.076,.096)
       for (let i=0; i<10; ++i) face(white, center, star(i), star(i+s))
     }
-    oval(ink,.056*s,.162,.179,.02,.017,.021)
-    oval(ink,.13*s,.144,.134,.025,.02,.025)
-    oval(ink,.086*s,.215,.067,.021,.011,.035)
+    if (!rival) {
+      oval(ink,.056*s,.162,.179,.02,.017,.021)
+      oval(ink,.13*s,.144,.134,.025,.02,.025)
+      oval(ink,.086*s,.215,.067,.021,.011,.035)
+    }
     box(silver,.139*s,.053,.15,.018,.017,.016)
   }
   oval(ink,0,.073,.218,.059,.026,.006)
@@ -329,14 +360,29 @@ function head(kit, team) {
 }
 
 // Wheel sidewalls are separate from the hub so the row of four reads at play distance.
-function wheel(kit, z, paint) {
+function wheel(kit, z, paint, rival) {
   const { face, box } = kit
-  const ring = (x, r, i) => V(x, -.128 + r * cos(i * PI / 5), z + r * sin(i * PI / 5))
-  for (let i=0; i<10; ++i) {
-    face(paint, ring(-.021,.042,i), ring(-.021,.042,i+1), ring(.021,.042,i+1), ring(.021,.042,i))
-    for (const s of [-1,1]) {
-      face(paint, ring(s*.021,.042,i), ring(s*.021,.042,i+s), ring(s*.023,.023,i+s), ring(s*.023,.023,i))
-      face(rubber, ring(s*.023,.023,i), ring(s*.023,.023,i+s), ring(s*.023,0,i))
+  const sides = rival ? 8 : 10
+  const ring = (x, r) => Array.from({ length: sides }, (_, i) => {
+    const a = i * 2 * PI / sides
+    return V(x, -.128 + r * cos(a), z + r * sin(a))
+  })
+  const left = ring(-.021, .042), right = ring(.021, .042)
+  for (let i = 0; i < sides; ++i) {
+    const j = (i + 1) % sides
+    face(paint, left[i], left[j], right[j], right[i])
+  }
+  for (const s of [-1, 1]) {
+    const rim = s < 0 ? left : right
+    const axle = V(s*.023, -.128, z)
+    const hub = rival ? null : ring(s*.023, .023)
+    for (let i = 0; i < sides; ++i) {
+      const j = (i + s + sides) % sides
+      if (!hub) face(paint, rim[i], rim[j], axle)
+      else face(paint, rim[i], rim[j], hub[j], hub[i])
+    }
+    if (hub) {
+      for (let i = 0; i < sides; ++i) face(rubber, hub[i], hub[(i+s+sides)%sides], axle)
     }
   }
   box(silver, 0, -.128, z, .051, .012, .012)
@@ -348,7 +394,7 @@ function skate(kit, team) {
   const shell = silverBoots ? 0xb6d7eb : rival ? navy : white
   const accent = silverBoots ? 0x00ffff : rival ? trim : orange
   kit.surface(silverBoots ? 4 : 2)
-  for (let i = 0; i < 4; ++i) wheel(kit, .078 - i*.099, accent)
+  for (let i = 0; i < 4; ++i) wheel(kit, .078 - i*.099, accent, rival)
   kit.surface(silverBoots ? 3 : 2)
   box(ink, 0, -.096, -.07, .058, .034, .404)
   box(silver, 0, -.094, -.07, .06, .008, .397)
@@ -357,6 +403,13 @@ function skate(kit, team) {
     [-.015, .084, .188, -.072], [.028, .075, .117, -.002], [.106, .083, .099, .004]
   ], 10, .56, .006)
   box(ink, 0, .009, -.158, .092, .021, .149, -.41)
+  // Rivals are seen from across the track. Preserve their silhouettes and
+  // team colors without modeling the individual laces and ratchets.
+  if (rival) {
+    box(trim,0,.065,.02,.175,.038,.18)
+    kit.surface(0)
+    return
+  }
   for (let i=0; i<4; ++i) box(shell, 0, .039 - i*.012, -.122 - .027*i, .102, .009, .012, -.41, .14*cos(i*PI))
   // Heel cup, fastening straps, lace guard and the double ratchet buckles.
   loft([shell, ink, white, ink], [
@@ -467,6 +520,10 @@ function limbSet(kit, team, s) {
   loft([ink,navy,ink], [
     [-.094,.027,.046], [-.077,.031,.054], [-.024,.039,.052], [.016,.042,.043]
   ],8,.81)
+  if (team.rival) {
+    box(ink, 0, -.104, 0, .056, .072, .094)
+    return { s,thigh,shin,foot,arm,lower,hand }
+  }
   for (let i=0;i<4;i++) {
     const z = (i-1.5)*.023
     const end = -.157 + .006*(i-1)**2
@@ -484,17 +541,20 @@ const direction = V(), right = V(), up = V(), back = V(), plane = V()
 const basis = new THREE.Matrix4()
 function bend(upper, lower, start, target, pole, a, b, arm = false) {
   direction.subVectors(target, start)
-  const distance = THREE.MathUtils.clamp(direction.length(), Math.abs(a-b) + .001, a+b-.001)
-  direction.normalize()
+  const length = direction.length()
+  const distance = THREE.MathUtils.clamp(length, Math.abs(a-b) + .001, a+b-.001)
+  direction.multiplyScalar(1 / (length || 1))
   plane.copy(pole).addScaledVector(direction, -pole.dot(direction)).normalize()
-  right.crossVectors(direction, plane).normalize()
+  // The projected pole is perpendicular to the limb. Its cross product
+  // is unit length, and the solved link lengths are already known.
+  right.crossVectors(direction, plane)
   if (arm) right.negate()
   const along = (a*a + distance*distance - b*b) / (2*distance)
   upper.position.copy(start)
   lower.position.copy(start).addScaledVector(direction, along).addScaledVector(plane, sqrt(Math.max(0, a*a-along*along)))
-  up.subVectors(start, lower.position).normalize()
+  up.subVectors(start, lower.position).multiplyScalar(1 / a)
   upper.setRotationFromMatrix(basis.makeBasis(right, up, back.crossVectors(right, up)))
-  up.copy(direction).multiplyScalar(-distance).add(lower.position).sub(start).normalize()
+  up.copy(direction).multiplyScalar(-distance).add(lower.position).sub(start).multiplyScalar(1 / b)
   lower.setRotationFromMatrix(basis.makeBasis(right, up, back.crossVectors(right, up)))
 }
 
@@ -507,11 +567,28 @@ const away = {
   helmet: 0xfa222b, skin: 0xb66b4c, skinShadow: 0x894735, hair: 0x241925, pants: 0x181421, patch: 0x463c54
 }
 
-export function createSkater(rival = false, sponsored = false, silver = false) {
-  const team = rival ? away : sponsored ? {
-    ...home, sponsored, cloth: away.cloth, trim: away.trim, shade: away.shade, print: white
-  } : home
-  const kit = makeKit()
+const alternateAway = {
+  ...away, cloth: 0x861535, shade: 0x54082a, trim: 0xffa52b, print: 0x171223, helmet: 0xffa52b
+}
+const teammates = [
+  {
+    ...away, teammate: true, cloth: 0x009aaf, shade: 0x007984, trim: home.cloth,
+    print: navy, helmet: home.cloth, pants: navy, patch: slate
+  },
+  {
+    ...home, rival: true, teammate: true, cloth: 0x263667, shade: ink, trim: home.cloth,
+    print: home.trim, helmet: 0x07dfd0, pants: 0x4f4567, hair: 0x663129
+  }
+]
+
+export function createSkater(rival = false, sponsored = false, silver = false, alternate = false) {
+  let team = home
+  if (rival) {
+    team = sponsored ? (alternate ? alternateAway : away) : teammates[alternate ? 1 : 0]
+  } else if (sponsored) {
+    team = { ...home, sponsored, cloth: away.cloth, trim: away.trim, shade: away.shade, print: white }
+  }
+  const kit = makeKit(rival)
   const torso = kit.joint('Jersey')
   jersey(kit, team)
   const pelvis = kit.joint('Waist')
@@ -524,7 +601,7 @@ export function createSkater(rival = false, sponsored = false, silver = false) {
   // The bone bind matrices must be identity before adjusting head proportions.
   skull.scale.set(.81,.86,.831)
   root.add(body)
-  root.name = rival || sponsored ? 'X-Blades' : 'Pup ’n’ Suds'
+  root.name = sponsored ? 'X-Blades' : 'Pup ’n’ Suds'
 
   // All targets are in local space. The caller can bank, spin or flip the root
   // independently. Action weights let the game control takeoff and recovery.
@@ -535,10 +612,10 @@ export function createSkater(rival = false, sponsored = false, silver = false) {
   // frames. No joint clocks run during pause, and scrubbing backwards is safe.
   const blend = [body, ...body.skeleton.bones].map(node =>
     ({ node, at: V(), rotation: new THREE.Quaternion() }))
-  let previous = '', lastTime = 0, change = -1
+  let previous = '', previousStyle = '', lastTime = 0, change = -1
   function pose({ time = 0, phase = 0, speed = 0, steer = 0, air = 0, trick = '', grind = 0,
-    hit = 0, crouch = 0, stumble = 0 } = {}) {
-    if (trick !== previous || time < lastTime) {
+    style = '', manual = 0, hit = 0, crouch = 0, stumble = 0 } = {}) {
+    if (trick !== previous || style !== previousStyle || time < lastTime) {
       change = time > lastTime && time-lastTime < .12 ? lastTime : -1
       for (const { node, at, rotation } of blend) {
         at.copy(node.position)
@@ -547,13 +624,29 @@ export function createSkater(rival = false, sponsored = false, silver = false) {
     }
     lastTime = time
     previous = trick
+    previousStyle = style
 
+    // Exponentially smoothed controls can leave a tiny residual after
+    // landing. Skip the unused target solves once it is imperceptible.
+    if (air < .001) air = 0
+    if (grind < .001) grind = 0
+    if (manual < .001) manual = 0
     const active = THREE.MathUtils.smoothstep(speed,0,12)
     steer *= .5 + active*.5
-    const stride = active * (1 - Math.abs(steer)*.7) * (1 - crouch*.84) * (1 - hit)
-    const sway = stride * sin(phase)
+    const carve = Math.abs(steer)
+    const stride = active * (1 - carve*.94) * (1 - crouch*.94) * (1 - hit)
+    const stroke = sin(phase), recover = cos(phase)
+    const sway = stride * stroke
     const breath = sin(3*time)
-    const free = (1 - air) * (1 - grind)
+    const balance = grind || manual ? sin(5*time) + .35*sin(8.7*time) : 0
+    // Match the sequential target lerps when a rail or manual runs into a jump.
+    const railWeight = (1 - air) * grind
+    const manualWeight = (1 - air) * (1 - grind) * manual
+    const free = 1 - air - railWeight - manualWeight
+    const royale = style === 'Royale', mizou = style === 'Mizou', makio = style === 'Makio'
+    const railTurn = royale ? -.43 : mizou ? .94 : makio ? -.71 : -.93
+    const railLean = royale ? -.84 : mizou ? -.32 : makio ? -.28 : -.51
+    const railRoll = royale ? -.48 : mizou ? .19 : makio ? -.31 : 0
     const mute = trick === 'Mute', stale = trick === 'Stale', rocket = trick === 'Rocket'
     const tuck = trick === 'Flip', spin = trick === 'Spin'
     const twist = mute ? .427 : stale ? -.75 : spin ? .65 : .17
@@ -561,93 +654,139 @@ export function createSkater(rival = false, sponsored = false, silver = false) {
     body.rotation.y = (rocket ? .98 : mute ? -.79 : 0) * air
     const hips = torso.position
     hips.set(
-      (-.127*sway + steer*.167) * free + grind*.022*breath,
-      mix(.958 + .009*breath - .139*active - .068*sway*sway - .165*crouch + .031*hit, .716, 1-free),
-      mix(.036 + .06*active + .084*crouch, .075, 1-free)
+      -.157*sway + steer*.181,
+      .958 + .009*breath - .146*active - .085*sway*sway - .152*crouch - .076*carve + .031*hit,
+      .036 + .06*active + .084*crouch
     )
-    hips.lerp(offset.set(-.056,.5495,.082),stumble)
+    if (manual) hips.lerp(offset.set(-.043+.022*balance,.828+.016*breath,.077),manual)
+    if (grind) hips.lerp(offset.set((royale ? .107 : 0)+.018*balance,royale ? .577 : makio ? .782 : .692,.059),grind)
+    if (air) hips.lerp(offset.set(0,.716,.075),air)
+    if (stumble) hips.lerp(offset.set(-.056,.5495,.082),stumble)
     pelvis.position.copy(hips)
+    const groundLean = -.183 - .456*active - .346*crouch + .646*hit + .074*sway*sway
     torso.rotation.set(
-      mix(mix(-.183 - .43*active - .371*crouch + .646*hit, lean, air) + .106*grind, -1.33, stumble),
-      mix(free*(sway*.372 - .304*steer) + air*twist - grind*.825, .08, stumble),
-      mix(free*(sway*.101 - steer*.372) + air*(stale ? -.27 : mute ? -.084 : .13) + grind*.112*breath, -.68, stumble),
+      mix(free*groundLean - .16*manualWeight + railWeight*railLean + air*lean, -1.33, stumble),
+      mix(free*(sway*.421 - .342*steer) + air*twist + railWeight*railTurn + manualWeight*.43, .08, stumble),
+      mix(free*(sway*.156 - steer*.514) + air*(stale ? -.27 : mute ? -.084 : .13)
+        + railWeight*(railRoll+.078*balance) + manualWeight*(.097*balance - .15*steer), -.68, stumble),
       'ZXY'
     )
     skull.rotation.set(
-      mix(-.076 - .053*active - .136*crouch + hit*.526 - (tuck ? .73 : .098)*air, -.512, stumble),
-      mix(-.508*steer + .085*sway + .076*sin(time*1.8) - .251*grind + twist*.58*air, -.29, stumble),
-      mix(.04*sway - .206*steer + hit*.27, -.375, stumble), 'YXZ'
+      mix(-.076 - .053*active - .136*crouch*free + hit*.526 - (tuck ? .73 : .098)*air, -.512, stumble),
+      mix(-.508*steer + .085*sway*free + .076*sin(time*1.8) + .27*railTurn*railWeight + twist*.58*air, -.29, stumble),
+      mix(.06*sway*free - .232*steer + hit*.27 + .39*railRoll*railWeight, -.375, stumble), 'YXZ'
     )
     skull.position.set(0,.556,-.024).applyQuaternion(torso.quaternion)
       .add(hips).add(offset.set(0,.102,-.019).applyQuaternion(skull.quaternion))
 
     for (const { s, thigh, shin, foot, arm, lower, hand } of legs) {
       const positive = s > 0
-      const drive = s * sin(phase)
+      const drive = s * stroke
       const push = (.5 + drive*.5) ** 2 * stride
-      const lift = Math.max(0, -s*cos(phase)) ** 2 * stride
+      const lift = Math.max(0, -s*recover) ** 2 * stride
       const ankle = foot.position
       // Push out and back on a flat skate, then recover with the toe down.
       ankle.set(
-        s * (.144 + .41*push) - .079*sway,
-        .17 + .127*lift,
-        .018 + drive * .238*stride + s*(.074 + steer*.158) * (1-stride)
+        s * (.144 + .425*push - .083*lift) - .09*sway,
+        .17 + .179*lift,
+        .018 + drive * .238*stride + s*(.074 - steer*.212) * (1-stride) + .113*lift
       )
-      ankle.lerp(offset.set(s*.012, .154, s*.233), grind)
-      if (mute) offset.set(positive ? .316 : -.087, positive ? -.242 : -.427, positive ? -.449 : -.317)
-      else if (stale) offset.set(s*.228, positive ? -.146 : -.345, positive ? .373 : -.508)
-      else if (rocket) offset.set(s*.14, -.193, -.772)
-      else if (tuck) offset.set(s*.156, -.196, -.248)
-      else if (spin) offset.set(-s*.045, positive ? -.504 : -.358, s*.214)
-      else offset.set(s*.198, positive ? -.32 : -.465, positive ? .234 : -.279)
-      ankle.lerp(offset.add(hips), air)
-      if (positive) offset.set(.29,.17,-.352)
-      else offset.set(-.284,.2945 + .165*(1-stumble),.422)
-      ankle.lerp(offset,stumble)
+      let pitch = -.513*lift, yaw = -s*(.084+.499*push) - .191*steer, roll = s*push*.215-.3*steer
+      if (manual) {
+        // Pivot the planted boot about its rear wheel. Counter the raised
+        // toe with the free leg trailing behind the skater's center of mass.
+        pitch = mix(pitch,positive ? -.86 : .61,manual)
+        yaw = mix(yaw,positive ? -.31 : 0,manual)
+        roll = mix(roll,0,manual)
+        if (positive) offset.set(.234,.478+.034*balance,.417)
+        else offset.set(-.045,.042+.128*cos(pitch)+.078*sin(pitch),-.104)
+        ankle.lerp(offset,manual)
+      }
+      if (grind) {
+        // Soul and Mizou alternate which foot locks across the rail.
+        // Royale drops both knees onto an edge. Makio frees one boot.
+        const across = royale || (!makio && positive === mizou)
+        if (makio && positive) offset.set(.292,.63,.319)
+        else offset.set(across ? .014 : s*.064,royale ? .133 : .154,makio ? .064 : s*(royale ? .157 : .247))
+        ankle.lerp(offset,grind)
+        pitch = mix(pitch,makio && positive ? -1.28 : 0,grind)
+        yaw = mix(yaw,across ? (mizou ? -1.38 : 1.41) : 0,grind)
+        roll = mix(roll,royale ? -.62 : 0,grind)
+      }
+      if (air) {
+        if (mute) offset.set(positive ? .316 : -.087, positive ? -.242 : -.427, positive ? -.449 : -.317)
+        else if (stale) offset.set(s*.228, positive ? -.146 : -.345, positive ? .373 : -.508)
+        else if (rocket) offset.set(s*.14, -.193, -.772)
+        else if (tuck) offset.set(s*.156, -.196, -.248)
+        else if (spin) offset.set(-s*.045, positive ? -.504 : -.358, s*.214)
+        else offset.set(s*.198, positive ? -.32 : -.465, positive ? .234 : -.279)
+        ankle.lerp(offset.add(hips), air)
+        pitch = mix(pitch,rocket ? 1.01 : stale ? (positive ? -1.38 : .511) :
+          mute ? (positive ? -.086 : -.38) : tuck ? -.54 : -.38 - s*.367,air)
+        yaw = mix(yaw,mute ? -.697 : -.17*s,air)
+        roll = mix(roll,mute ? .084 : .22*s,air)
+      }
+      if (stumble) {
+        if (positive) offset.set(.29,.17,-.352)
+        else offset.set(-.284,.2945 + .165*(1-stumble),.422)
+        ankle.lerp(offset,stumble)
+      }
 
-      const pitch = rocket ? 1.01 : stale ? (positive ? -1.38 : .511) :
-        mute ? (positive ? -.086 : -.38) : tuck ? -.54 : -.38 - s*.367
       foot.rotation.set(
-        mix(mix(-.361*lift, pitch, air), positive ? 0 : -1.22, stumble),
-        mix(mix(mix(-s*(.084+.51*push) - .214*steer, 1.235 + .127*s, grind), mute ? -.697 : -.17*s, air), positive ? -.22 : -.416, stumble),
-        mix(mix((s*push*.197-.18*steer)*free, mute ? .084 : .22*s, air), 0, stumble), 'YXZ'
+        mix(pitch, positive ? 0 : -1.22, stumble),
+        mix(yaw, positive ? -.22 : -.416, stumble),
+        mix(roll, 0, stumble), 'YXZ'
       )
       start.set(.102*s, 0, 0).add(hips)
-      pole.set((.183 + push*.369)*s + .152*steer + .529*grind, .05, -1)
-      offset.set((mute ? .52 : .37)*s, rocket || tuck || mute ? .98 : .15, -.69)
-      pole.lerp(offset,air)
-      pole.lerp(offset.set(positive ? .41 : -.16, positive ? .813 : -.914, -.75),stumble)
+      pole.set((.183 + push*.369)*s + .315*steer, .05, -1)
+      if (grind) pole.lerp(offset.set(royale ? .96 : -.73*railTurn + s*.22, .12, -.86),grind)
+      if (air) pole.lerp(offset.set((mute ? .52 : .37)*s, rocket || tuck || mute ? .98 : .15, -.69),air)
+      if (stumble) pole.lerp(offset.set(positive ? .41 : -.16, positive ? .813 : -.914, -.75),stumble)
       bend(thigh, shin, start, ankle, pole, thighLength, shinLength)
 
       start.set(s*.212, .434, -.003).applyQuaternion(torso.quaternion).add(hips)
       const reach = Math.max(0,drive)*stride
       target.set(
-        s*(.123 + .121*stride + .175*Math.abs(steer) - .361*reach),
-        -.511 + .219*stride*drive*drive + .095*stride + .046*steer*s + .23*reach,
-        -.148 - .436*stride*drive + .091*reach + .057*crouch
+        s*(.123 + .113*stride + .231*carve - .408*reach),
+        -.511 + .201*stride*drive*drive + .106*stride + .212*reach + carve*.246 - .144*steer*s,
+        -.148 - .48*stride*drive + .108*reach + .335*steer*s
       )
-      target.lerp(offset.set(s*.437, .23*s + .061*breath, -.103*s), hit)
-      target.lerp(offset.set(s*.474, -.067 + .138*s*breath, .217*s), grind).add(start)
+      if (crouch) target.lerp(offset.set(s*.117, -.21, .48),crouch)
+      if (hit) target.lerp(offset.set(s*.437, .23*s + .061*breath, -.103*s), hit)
+      if (manual) target.lerp(offset.set(s*.496,.089+s*(.167*balance-.086),-.192*s),manual)
+      if (grind && !(makio && positive)) {
+        if (royale) offset.set(s*.297, positive ? -.402 : .225, .308*s)
+        else if (mizou) offset.set(s*.384,.071-.218*s,.364*s)
+        else if (makio) offset.set(-.413,.217+.128*balance,-.221)
+        else offset.set(s*.474, -.067 + .138*s*balance, .217*s)
+        target.lerp(offset,grind)
+      }
+      target.add(start)
+      if (grind && makio && positive) target.lerp(offset.set(.063,.056,.066).applyQuaternion(foot.quaternion).add(ankle),grind)
       // Grip targets are tied to the boot's local frame so the fingers land
       // alongside the lace guard even as the skate rotates and the hips bank.
-      if (mute && positive) offset.set(.102,.033,-.154).applyQuaternion(foot.quaternion).add(ankle)
-      else if (mute) offset.set(-.392,-.11,.412).add(start)
-      else if (stale && positive) offset.set(.062,.057,.066).applyQuaternion(foot.quaternion).add(ankle)
-      else if (rocket) offset.set(s*.063,.056,-.008).applyQuaternion(foot.quaternion).add(ankle)
-      else if (tuck) offset.set(s*.046, -.354, -.065).add(start)
-      else if (spin) offset.set(-s*.277, -.198, -.264).applyQuaternion(torso.quaternion).add(start)
-      else offset.set(s*.456, -.018 - .194*s, .217*s).add(start)
-      target.lerp(offset, air)
-      if (positive) offset.set(.512,.069,-.538)
-      else offset.set(-.714,.257,-.177)
-      target.lerp(offset,stumble)
+      if (air) {
+        if (mute && positive) offset.set(.102,.033,-.154).applyQuaternion(foot.quaternion).add(ankle)
+        else if (mute) offset.set(-.392,-.11,.412).add(start)
+        else if (stale && positive) offset.set(.062,.057,.066).applyQuaternion(foot.quaternion).add(ankle)
+        else if (rocket) offset.set(s*.063,.056,-.008).applyQuaternion(foot.quaternion).add(ankle)
+        else if (tuck) offset.set(s*.046, -.354, -.065).add(start)
+        else if (spin) offset.set(-s*.277, -.198, -.264).applyQuaternion(torso.quaternion).add(start)
+        else offset.set(s*.456, -.018 - .194*s, .217*s).add(start)
+        target.lerp(offset, air)
+      }
+      if (stumble) {
+        if (positive) offset.set(.512,.069,-.538)
+        else offset.set(-.714,.257,-.177)
+        target.lerp(offset,stumble)
+      }
       pole.set(s*.734, -.318, 1)
       if (mute && positive) pole.lerp(offset.set(1,.25,.36),air)
       bend(arm, lower, start, target, pole, armLength, forearmLength, true)
       hand.position.set(0,-forearmLength,0).applyQuaternion(lower.quaternion).add(lower.position)
       hand.quaternion.copy(lower.quaternion)
       if (mute && positive) hand.quaternion.slerp(foot.quaternion,air)
-      if (positive) hand.quaternion.slerp(wrist.setFromEuler(wristPose.set(1.405,-.56,.15)),stumble)
+      if (stumble && positive) hand.quaternion.slerp(wrist.setFromEuler(wristPose.set(1.405,-.56,.15)),stumble)
     }
     if (time - change < .103) {
       const weight = 1 - THREE.MathUtils.smoothstep(time-change,0,.103)

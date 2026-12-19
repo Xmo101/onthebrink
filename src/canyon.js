@@ -73,6 +73,7 @@ class Batch {
     // Draw distance is culled by road section after the GPU bend.
     mesh.frustumCulled = false
     group.add(mesh)
+    return mesh
   }
 }
 
@@ -475,8 +476,12 @@ function valley(scene) {
   for (let d = 53; d < 145; d += 4) {
     city.face([-163,-12.9,d],[-14,-12.9,d],[-14,-12.9,d+.24],[-163,-12.9,d+.24],'#d78662')
   }
+  // Order the neighbourhood by bearing. Often half its buildings (and many
+  // more in portrait) are left of the screen as the camera follows the hill.
+  const buildings = []
   for (let i = 0; i < 265; i++) {
     const x = -155 + 122*rand(), d = 56+rand()*66
+    const start = city.indices.length
     const h = -9 + rand()**2*7 + (d-50)*.07, w = 1.5+rand()*3
     city.box(x,-11+h/2,d,w,22+h,2,['#915060','#bf6f69','#a6625f'][i%3],'#784359','#ffb56d')
     for (let j = 0; j < 11; j++) {
@@ -486,6 +491,9 @@ function valley(scene) {
       const u = x + .27*sin(j*5+i)*w
       if (j%3 === 1) city.face([u,y,d-1.02],[u+.27,y,d-1.02],[u+.27,y-.16,d-1.02],[u,y-.16,d-1.02],'#ffbe7e')
     }
+    const bounds = new THREE.Box3(
+      new THREE.Vector3(x-w/2,-22,-d-1), new THREE.Vector3(x+w/2,h,-d+1.02))
+    buildings.push({ bearing:x/d, bounds, indices:city.indices.splice(start) })
   }
   // Low ridges screen the base of the skyscrapers, with the western edge of
   // each hill catching a thin strip of reflected golden light.
@@ -534,7 +542,27 @@ function valley(scene) {
   }
   const group = new THREE.Group()
   group.userData.fixed = true
-  city.add(group,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false}),true)
+  const skyline = city.indices
+  city.indices = []
+  for (const b of buildings.sort((a,b)=>a.bearing-b.bearing)) {
+    b.start = city.indices.length
+    city.indices.push(...b.indices)
+    delete b.indices
+  }
+  const skylineStart = city.indices.length
+  city.indices.push(...skyline)
+  const mesh = city.add(group,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false}),true)
+  // Only the distant city is undistorted, so ordinary frustum tests are
+  // exact here. Skip an offscreen prefix without splitting the draw call.
+  const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4()
+  mesh.renderOrder = 1
+  mesh.onBeforeRender = (_, scene, camera, geometry) => {
+    matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld)
+    frustum.setFromProjectionMatrix(matrix)
+    const first = buildings.find(b=>frustum.intersectsBox(b.bounds))
+    const offset = first?.start ?? skylineStart
+    geometry.setDrawRange(offset,geometry.index.count-offset)
+  }
   scene.add(group)
   return group
 }

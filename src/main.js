@@ -14,7 +14,7 @@ const sound = new Sound()
 const sky = new Image()
 sky.src = sunset
 const stateKey = 'onthebrink:profile:v2'
-const profile = { progress: 0, records: [0, 0, 0, 0], tapes: [], muted: false, sponsored: false }
+const profile = { progress: 0, parkBest: 0, records: [0, 0, 0, 0], tapes: [], muted: false, sponsored: false }
 try {
   const data = JSON.parse(localStorage.getItem(stateKey))
   if (data && Number.isInteger(data.progress) && data.progress >= 0 && data.progress <= 4 &&
@@ -28,13 +28,15 @@ function save() {
 }
 
 let world, run, view, selected, choices, helpOrigin
-let countdown, last, frame, accumulator, record
+let countdown, last, frame, record
 const held = new Set()
+const pressed = new Set()
 const hud = new HUD(document.querySelector('#hud'), input)
 const bindings = {
   ArrowUp:'push', ArrowDown:'brake', ArrowLeft:'left', ArrowRight:'right',
   KeyW:'push', KeyS:'brake', KeyA:'left', KeyD:'right',
   KeyZ:'spin', KeyX:'grab', KeyC:'flip', Space:'jump', KeyR:'reverse',
+  ShiftLeft:'link', ShiftRight:'link', KeyV:'link',
 }
 
 sound.setMuted(profile.muted)
@@ -90,6 +92,8 @@ function action(a) {
       if (document.fullscreenElement) document.exitFullscreen()
       else game.requestFullscreen?.().catch(() => {})
       break
+    case 'park': start(4,false); break
+    case 'practice': start(4,true); break
     case 'story':
       story()
       break
@@ -122,7 +126,7 @@ function action(a) {
       if (view === 'pause') resume()
       else if (view === 'story' && profile.progress === 2) story()
       else if (view === 'help' && helpOrigin === 'pause') show('pause', menus.paused(run))
-      else if (view !== 'loading') mainMenu(view === 'help' ? 2 : view === 'free' ? 1 : view === 'tapes' ? 3 : 0)
+      else if (view !== 'loading') mainMenu(view === 'help' ? 3 : view === 'free' ? 2 : view === 'tapes' ? 4 : 1)
       break
     case 'home': mainMenu(); break
   }
@@ -139,7 +143,11 @@ function input(key, down) {
 
 window.addEventListener('pointerdown', () => sound.unlock())
 window.addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+  if (e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.repeat) {
+    if (bindings[e.code] || e.code === 'Enter') e.preventDefault()
+    return
+  }
   sound.unlock()
   const key = e.code
   if (key === 'KeyM') return action('sound')
@@ -150,8 +158,10 @@ window.addEventListener('keydown', e => {
     return
   }
   if (view === 'play') {
+    if (key === 'KeyR' && !run.cruise) return action('retry')
     if (bindings[key]) {
       e.preventDefault()
+      pressed.add(key)
       input(bindings[key], true)
     }
     return
@@ -169,8 +179,13 @@ window.addEventListener('keydown', e => {
     document.activeElement?.blur()
   }
 })
-window.addEventListener('keyup', e => input(bindings[e.code], false))
-window.addEventListener('blur', pause)
+window.addEventListener('keyup', e => {
+  pressed.delete(e.code)
+  const binding = bindings[e.code]
+  for (const other of pressed) if (bindings[other] === binding) return
+  input(binding, false)
+})
+window.addEventListener('blur', () => { pressed.clear(); pause() })
 window.addEventListener('pagehide', pause)
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
 document.addEventListener('fullscreenchange', tools)
@@ -191,24 +206,25 @@ game.addEventListener('click', e => {
 })
 
 async function start(i, free) {
+  cancelAnimationFrame(frame)
+  const retry = world?.run?.index === i
   show('loading', '<h2 class="loading">Dropping <em>in…</em></h2>')
   try {
     const { World } = await import('./world.js')
     await Promise.all([document.fonts.ready, sky.decode()])
-    world ??= new World(stage)
+    world ??= new World(stage,sky)
     run = new Run(i, free, (type, ...data) => {
       if (type === 'tape' && !profile.tapes.includes(i)) {
         profile.tapes.push(i)
         save()
       }
-      sound.play(({bank:'select', tape:'win', clear:'coin'})[type] || type)
+      sound.play(({tape:'win', clear:'coin'})[type] || type, data[0])
       hud.event(type, ...data)
       world.event(type, ...data)
     }, profile.sponsored, profile.tapes.length === 4)
     stage.hidden = false
     world.load(run)
-    countdown = 2.5
-    accumulator = 0
+    countdown = retry ? .45 : run.park ? 1 : 1.65
     hud.init(run)
     world.draw(0)
     resume()
@@ -230,22 +246,29 @@ function pause() {
 function resume() {
   sound.setMode(run.vert ? 'vert' : 'race')
   show('play','')
+  for (const key of pressed) held.add(bindings[key])
   hud.draw(countdown)
   last = performance.now()
   frame = requestAnimationFrame(tick)
 }
 function finish() {
   cancelAnimationFrame(frame)
-  record = run.score > profile.records[run.index]
-  if (record) profile.records[run.index] = run.score
-  if (run.won && !run.free) profile.progress = run.index + 1
+  if (run.park) {
+    record = !run.free && run.score > profile.parkBest
+    if (record) profile.parkBest = run.score
+  } else {
+    record = run.score > profile.records[run.index]
+    if (record) profile.records[run.index] = run.score
+    if (run.won && !run.free) profile.progress = run.index + 1
+  }
   save()
   sound.setMode('results')
   sound.play(run.won || run.free ? 'win' : 'loss')
-  show('results', menus.results(run, record))
+  show('results', menus.results(run, record, profile.parkBest))
 }
 
-// Fixed substeps keep collisions independent of the display refresh rate.
+// Finish each frame at the display timestamp, including at 90/144 Hz.
+// No collision step is longer than 8.34 ms.
 function tick(now) {
   const dt = Math.max(0, Math.min(.1,(now - last) * .001))
   last = now
@@ -255,11 +278,8 @@ function tick(now) {
     if (Math.ceil(countdown) !== prev) sound.play(countdown <= 0 ? (run.index === 1 ? 'bell' : 'go') : 'tick')
   } else {
     countdown -= dt
-    accumulator += dt
-    while (accumulator >= 1/120) {
-      run.step(1/120, held)
-      accumulator -= 1/120
-    }
+    const steps = Math.ceil(dt * 120)
+    for (let i=0; i<steps; i++) run.step(dt/steps, held)
     sound.ride(run.speed, !run.playerAir, !!run.grind)
   }
   world.draw(dt)

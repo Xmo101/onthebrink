@@ -3,17 +3,32 @@ import sunset from './art/sunset.png'
 
 // Two copies of the coastal panorama meet at the edges. The second view
 // looks back towards the pier after a U-turn on the promenade.
-export function coast(scene) {
-  const map = new THREE.TextureLoader().load(sunset)
+export function coast(scene, park = false, panorama) {
+  const map = panorama ? new THREE.Texture(panorama) : new THREE.TextureLoader().load(sunset)
+  if (panorama) map.needsUpdate = true
   map.colorSpace = THREE.SRGBColorSpace
   const ring = new THREE.Group()
   const material = new THREE.MeshBasicMaterial({ map, fog:false, depthWrite:false, side:THREE.DoubleSide })
+  // Looking across the bowl (especially in portrait) exposes the top of
+  // the panorama. Extend just the blue sky, keeping the sun on the horizon.
+  function panel(width, segments) {
+    const geometry = new THREE.PlaneGeometry(width,270,segments,park ? 8 : 1)
+    if (park) {
+      const positions = geometry.attributes.position
+      for (let i=0; i<positions.count; i++) {
+        const y = positions.getY(i)
+        if (y>0) positions.setY(i,y+300*(y/135)**5)
+      }
+    }
+    return new THREE.Mesh(geometry, material)
+  }
+  if (park) ring.scale.setScalar(.65) // Keep all four corners inside the far plane.
   for (const dir of [-1,1]) {
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(648,270), material)
+    const plane = panel(648,1)
     plane.position.set(0,54.1,dir*196)
-    plane.renderOrder = -10
+    plane.renderOrder = 10
     ring.add(plane)
-    const side = new THREE.Mesh(new THREE.PlaneGeometry(392,270,2,1), material)
+    const side = panel(392,2)
     // Mirror the edges so the sun appears only on the ocean side.
     const uv = side.geometry.attributes.uv
     for (let i=0; i<uv.count; i++) {
@@ -21,7 +36,7 @@ export function coast(scene) {
     }
     side.rotation.y = Math.PI/2
     side.position.set(324*dir,54.1,0)
-    side.renderOrder = -10
+    side.renderOrder = 10
     ring.add(side)
   }
   scene.add(ring)
@@ -81,8 +96,8 @@ export function cassette(scene, run) {
   const tape = new THREE.Mesh(new THREE.BoxGeometry(1.06,.6,.19), [side,side,side,side,face,face])
   tape.position.set(f.x,f.height,-f.d)
   scene.add(tape)
-  return time => {
-    tape.visible = !f.used
+  return (time, current) => {
+    tape.visible = !current.tape
     tape.position.y = f.height + .12 * Math.sin(time*4)
     tape.rotation.set(0,Math.sin(time*3)*.76,-.15)
   }

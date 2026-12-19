@@ -1,9 +1,12 @@
-import { course, chapter } from './courses.js'
+import { course, chapter, park } from './courses.js'
+import { moveRivals } from './race.js'
+import { initPark, parkStep } from './park.js'
+import { clamp, approach, gravity, balanceTime } from './motion.js'
+export { clamp } from './motion.js'
 
-export const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
-const approach = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt))
 const radius = 4.5, flat = 6, lip = flat + Math.PI * radius / 2
-const gravity = 18
+const styles = { spin:'Royale', grab:'Mizou', flip:'Makio' }
+const calls = [['spin'], ['grab'], ['flip'], ['spin','grab'], ['flip','spin'], ['grab','flip']]
 const tricks = {
   spin: ['360 Spin', 220, 'Spin'],
   grab: ['Mute Grab', 180, 'Mute'],
@@ -26,7 +29,8 @@ export class Run {
   constructor(index, free = false, emit = () => {}, sponsored = false, silver = false) {
     this.index = index
     this.sponsored = sponsored && !free
-    this.stage = chapter(index, this.sponsored)
+    this.park = index === 4
+    this.stage = this.park ? park : chapter(index, this.sponsored)
     this.free = free
     this.silver = free && silver
     this.vert = index === 3
@@ -37,6 +41,10 @@ export class Run {
     this.score = this.time = this.phase = this.steer = 0
     this.hit = this.boost = this.impact = this.tilt = 0
     this.rival = { d: -1.2, x: -3.2, speed: 0, y: 0, phase: 2 }
+    this.rivals = index === 1 || index === 2 ? [this.rival, { d:-2.6, x:3.2, speed:0, y:0, phase:1 }] : []
+    this.drafting = false
+    this.draft = this.rush = this.manual = this.switchTime = this.angle = 0
+    this.callCount = 0
     this.s = this.flight = this.pump = this.buffer = this.turn = 0
     this.direction = 1
     this.playerAir = this.tape = false
@@ -45,40 +53,61 @@ export class Run {
     this.done = this.won = false
     this.bestCombo = this.grinds = this.cleared = this.wipeouts = 0
     this.lastLanding = -10
-    this.chain = 0
+    this.chain = this.repeat = 0
+    this.previous = ''
+    if (this.park) initPark(this)
   }
+
+  get place() {
+    return 1 + this.rivals.filter(other => this.finish === undefined
+      ? other.d > this.d : other.finish <= this.finish).length
+  }
+
+  get call() { return calls[this.callCount % calls.length] }
 
   clearCombo() {
     this.combo = []
-    this.raw = this.pending = this.trickTime = this.queueTime = 0
-    this.pose = this.rotation = ''
-    this.rotationDuration = 0
+    this.airTricks = []
+    this.raw = this.pending = this.trickTime = this.manual = 0
+    this.pose = this.rotation = this.style = ''
+    this.rotationDuration = this.queueTime = this.lineRails = this.links = 0
     this.queued = null
     this.multiplier = 1
+    this.perfect = this.offRamp = false
   }
 
   addMove(name, value) {
-    this.raw += this.combo.includes(name) ? Math.round(value * .4) : value
+    this.raw += this.combo.includes(name) ? Math.round(value * .35) : value
     this.combo.push(name)
-    this.multiplier = new Set(this.combo).size
+    this.multiplier = Math.min(8, new Set(this.combo).size)
     this.pending = Math.floor(this.raw) * this.multiplier
   }
 
   bank() {
     if (this.pending) {
-      const linked = this.time - this.lastLanding < 3.25
+      const signature = this.combo.join('|')
+      this.repeat = this.previous === signature ? Math.min(3, this.repeat + 1) : 0
+      this.previous = signature
+      const linked = !this.repeat && this.time - this.lastLanding < 3.25
       this.chain = linked ? Math.min(5,this.chain + 1) : 1
-      const points = Math.round(this.pending * (1 + .1 * (this.chain-1)))
+      const points = Math.round(this.pending * (1 + .1 * (this.chain-1)) / (1 + this.repeat))
       this.score += points
       this.lastLanding = this.time
       this.bestCombo = Math.max(this.bestCombo, points)
-      if (this.combo.includes('Soul Grind')) this.grinds++
-      if (!this.vert) this.boost = this.combo.length > 1 ? 1.7 : .85
-      const signature = this.combo.includes('Soul Grind') ? 'Pup ’n’ Grind' :
-        this.combo[0] === '360 Spin' ? 'Nunya 360' :
-        this.combo[0] === 'Backflip' ? 'Silver Streak' : 'Soul Skater'
-      this.emit('bank', points, this.multiplier >= 3 ? signature : this.combo.join(' + '))
-      if (this.vert && this.multiplier >= 3 && !this.tape) this.getTape()
+      this.grinds += this.lineRails
+      const varied = this.multiplier >= 2
+      const feature = this.lineRails || this.offRamp
+      if (!this.vert && (feature || (varied && !this.repeat))) {
+        this.boost = feature && varied ? 2 : 1.15
+        if ((this.multiplier >= 3 && feature && !this.repeat) || (this.links && varied)) {
+          this.rush = 1.25
+          this.emit('rush')
+        }
+      }
+      const name = this.links ? 'Soul Line' : this.lineRails ? 'Pup ’n’ Grind' :
+        this.perfect ? 'Perfect Air' : this.combo[0] === '360 Spin' ? 'Nunya 360' : 'Silver Streak'
+      this.emit('bank', points, this.repeat ? 'Repeat' : this.multiplier >= 3 ? name : this.combo.join(' + '))
+      if (this.vert && new Set(this.airTricks).size >= 3 && !this.tape) this.getTape()
     }
     this.clearCombo()
   }
@@ -90,17 +119,64 @@ export class Run {
 
   launch(velocity) {
     this.playerAir = true
+    this.airTricks = []
     this.vy = velocity
     this.onRamp = this.grind = null
-    this.buffer = 0
+    this.style = ''
+    this.buffer = this.manual = this.pump = 0
     this.emit('jump')
   }
 
+  takeoff(velocity) {
+    this.offRamp = true
+    if (this.pump > .4) {
+      this.perfect = true
+      this.addMove('Perfect Pump', 180)
+      this.emit('perfect')
+      velocity += 2.25
+    } else if (this.pump > 0) velocity += 1
+    this.launch(velocity)
+  }
+
+  startGrind(f, x = f.x, d = this.d) {
+    // Lock the physics to the rail immediately. The camera and feet ease in.
+    this.catchOffset = { x:this.x-x, y:this.y-f.height, d:this.d-d, time:this.time }
+    this.x = x
+    this.d = d
+    this.grind = f
+    this.lineRails++
+    this.y = f.height
+    this.vy = this.trickTime = this.manual = this.switchTime = 0
+    this.playerAir = false
+    this.pose = this.rotation = ''
+    this.style = 'Soul Grind'
+    this.addMove(this.style, 100)
+    this.emit('grind')
+  }
+
+  slide(dt) {
+    this.raw += 245 * dt
+    this.pending = Math.floor(this.raw) * this.multiplier
+  }
+
   land() {
-    this.bank()
+    if (this.vert && !this.free) {
+      if (this.call.every(key => this.airTricks.includes(key))) {
+        this.callCount++
+        this.addMove('Crew Call', 260)
+        this.emit('goal', 'Crew call')
+      }
+    }
     this.playerAir = false
     this.impact = 1
-    this.vy = 0
+    this.vy = this.trickTime = 0
+    this.pose = this.rotation = ''
+    if (this.linking && !this.vert && this.pending && this.speed > 3) {
+      this.manual = balanceTime
+      this.links++
+      this.addMove('Wheelie', 100)
+      this.emit('link')
+    } else this.bank()
     this.emit('land')
   }
 
@@ -121,24 +197,38 @@ export class Run {
     if (this.done || this.hit > .5 || this.turn) return
     if (key === 'reverse') return this.reverse()
     if (key === 'jump') {
-      if (this.vert || this.onRamp) this.pump = .85
-      else this.buffer = .16
+      if (this.vert || this.onRamp || (this.park && !this.playerAir && this.y > .05 && !this.grind)) {
+        this.pump = .72
+        this.emit('pump')
+      } else this.buffer = .15
       return
     }
-    if (!tricks[key] || this.combo.length >= 5) return
-    // A short input buffer keeps rapid sequences responsive at takeoff.
+    if (!tricks[key]) return
+    if (this.grind && !this.buffer) {
+      const style = styles[key]
+      if (!this.switchTime && style !== this.style) {
+        this.style = style
+        this.switchTime = .27
+        this.addMove(style, 210)
+        this.emit('switch')
+      }
+      return
+    }
+    // One tap can start a flat-ground trick. At a lip the same tap buffers the trick.
     if (!this.playerAir || this.trickTime > .001) {
+      if (!this.vert && !this.playerAir && !this.onRamp) this.buffer = .15
       this.queued = key
-      this.queueTime = .24
+      this.queueTime = .42
       return
     }
-    const remaining = this.vert
+    const remaining = this.vert || this.wall
       ? this.duration - this.flight
       : (this.vy + Math.sqrt(this.vy ** 2 + 2 * gravity * this.y)) / gravity
     if (remaining < .13) return
     let move = key
     if (key === 'grab' && Math.abs(this.steer) > .35) move = this.steer < 0 ? 'leftGrab' : 'rightGrab'
     const [name, points, pose] = tricks[move]
+    this.airTricks.push(key)
     this.pose = pose
     this.rotation = key
     this.trickTime = this.rotationDuration = Math.min(remaining, key === 'grab' ? .29 : .365)
@@ -149,6 +239,20 @@ export class Run {
   step(dt, keys) {
     if (this.done) return
     this.time += dt
+    this.switchTime = Math.max(0, this.switchTime - dt)
+    this.rush = Math.max(0, this.rush - dt)
+    this.linking = keys.has('link')
+    if (this.manual) {
+      this.manual -= dt
+      if ((!this.linking && !this.buffer) || this.speed < 2) this.bank()
+      else if (this.manual <= 0) {
+        this.clearCombo()
+        this.speed *= .52
+        this.hit = .63
+        this.chain = this.boost = this.rush = 0
+        this.emit('break')
+      }
+    }
     this.hit = Math.max(0, this.hit - dt)
     this.boost = Math.max(0, this.boost - dt)
     this.impact = Math.max(0, this.impact - 4 * dt)
@@ -159,27 +263,31 @@ export class Run {
       this.action(this.queued)
       this.queued = null
     }
-    this.steer = approach(this.steer, Number(keys.has('right')) - Number(keys.has('left')), 15, dt)
+    this.inputX = Number(keys.has('right')) - Number(keys.has('left'))
+    this.steer = approach(this.steer, this.inputX, 30, dt)
     this.phase += dt * (5.8 + this.speed * .22)
-    if (this.vert) this.vertStep(dt, keys)
+    if (this.park) parkStep(this, dt, keys)
+    else if (this.vert) this.vertStep(dt, keys)
     else this.streetStep(dt, keys)
 
-    if (this.vert) {
+    if (this.vert || this.park) {
       if (this.free || this.time < this.stage.seconds || this.playerAir) return
     } else if (this.cruise) {
       if ((this.d >= this.stage.length && this.direction > 0) || (this.d <= 0 && this.direction < 0)) this.reverse()
       return
     } else if (this.d < this.stage.length || this.playerAir) return
+    this.bank()
     this.done = true
     this.won = this.free || this.metGoal()
   }
 
   metGoal() {
     switch (this.index) {
-      case 0: return this.grinds > 0 && this.score >= this.stage.target
-      case 1: return this.finish === undefined ? this.d > this.rival.d : this.rival.finish === undefined || this.finish < this.rival.finish
+      case 0: return this.grinds >= 2 && this.score >= this.stage.target
+      case 1: return this.place === 1
       case 2: return this.sponsored ? this.finish <= this.stage.limit : this.cleared >= this.stage.target
-      case 3: return this.score >= this.stage.target
+      case 3: return this.callCount >= 4 && this.score >= this.stage.target
+      case 4: return this.pawCount === this.paws.length && this.score >= this.stage.target
     }
   }
 
@@ -191,14 +299,18 @@ export class Run {
     const downhill = this.index === 2
     let target = keys.has('brake') ? (this.cruise ? 0 : 8) : keys.has('push') ? 17.5 : 13.2
     if (downhill) target += 3.4
-    if (this.boost > 0 && !keys.has('brake')) target = downhill ? 25 : 22
+    if (!keys.has('brake')) {
+      target += 3.5 * this.draft
+      if (this.boost > 0) target = downhill ? 25 : 22
+      if (this.rush > 0) target = downhill ? 28 : 25
+    }
     if (this.hit > .36) target = 6
     if (this.grind || this.onRamp) target = Math.max(11, target)
     this.speed = approach(this.speed, target, this.time < 1 ? 3.2 : 2.15, dt)
     this.d += this.direction * this.speed * dt
     if (this.d >= this.stage.length && !this.cruise) this.finish ??= this.time
-    const steering = this.steer * this.direction * (this.hit > .45 ? 4 : 8.8)
-    this.vx = approach(this.vx, steering, this.playerAir ? 9 : 16, dt)
+    const steering = this.inputX * this.direction * (this.hit > .45 ? 4 : 9.55)
+    this.vx = approach(this.vx, steering, this.playerAir ? 16 : 32, dt)
     this.x = clamp(this.x + this.vx * dt, -5.75, 5.75)
     if (this.buffer > 0 && !this.playerAir) this.launch(this.grind ? 7.2 : 6.8)
     this.buffer = Math.max(0, this.buffer - dt)
@@ -213,14 +325,13 @@ export class Run {
     if (this.grind) {
       this.x = this.grind.x
       this.vx = 0
-      this.raw += 245 * dt
-      this.pending = Math.floor(this.raw) * this.multiplier
+      this.slide(dt)
       if (this.d >= this.grind.d + this.grind.length || this.d < this.grind.d) this.launch(3.75)
     }
     if (this.onRamp) {
       const f = this.onRamp
       this.y = f.height * clamp((this.d - f.d) / f.length)
-      if (this.d >= f.d + f.length) this.launch(this.pump ? 9.3 : 7.7)
+      if (this.d >= f.d + f.length) this.takeoff(7.7)
       else if (Math.abs(this.x - f.x) > f.width / 2) this.launch(1.5)
     }
     for (const f of this.features) {
@@ -245,15 +356,10 @@ export class Run {
         else if (along < .6) { this.onRamp = f; f.used = true }
       } else if (f.type === 'rail' && this.y < 1.05 && this.vy <= 0 && !this.hit) {
         f.used = true
-        this.grind = f
-        this.y = f.height
-        this.vy = 0
-        this.playerAir = false
-        this.addMove('Soul Grind', 100)
-        this.emit('grind')
+        this.startGrind(f)
       } else if (['hurdle','gravel'].includes(f.type) && this.y < f.height && this.hit <= 0) {
         f.used = true
-        this.boost = 0
+        this.rush = this.boost = 0
         this.hit = .95
         this.speed = 4.2
         this.wipeouts++
@@ -262,29 +368,7 @@ export class Run {
         this.emit('hit', f)
       }
     }
-    if (this.index === 1) this.moveRival(dt)
-  }
-
-  moveRival(dt) {
-    const r = this.rival
-    const delta = clamp(this.d - r.d, -12, 12)
-    const pace = 15.95 + Math.sin(this.time * .8) * .65 + .06 * delta
-    r.speed = approach(r.speed, pace, 3.8, dt)
-    r.phase += dt * (5.8 + r.speed * .22)
-    r.d += r.speed * dt
-    if (r.d >= this.stage.length) r.finish ??= this.time
-    r.x = -2.6 - 1.4 * Math.sin(r.d * .06)
-    r.y = 0
-    for (const f of this.features) {
-      if (f.d > r.d + 7) break
-      const d = r.d - f.d
-      const path = -2.6 - 1.4 * Math.sin(f.d * .06)
-      if (Math.abs(f.x - path) > f.width / 2 + .32) continue
-      if (f.type === 'hurdle' && Math.abs(d) < 6) r.y = Math.max(r.y, 1.52 * (1 - (d / 6) ** 2))
-      if (f.type === 'ramp' && d >= 0 && d < 24)
-        r.y = d < f.length ? f.height * d / f.length : Math.max(0, 2.34 - .019 * (d - 12) ** 2)
-      if (f.type === 'rail' && d >= 0 && d < f.length) r.y = f.height
-    }
+    if (this.rivals.length) moveRivals(this,dt)
   }
 
   vertStep(dt, keys) {
@@ -315,11 +399,9 @@ export class Run {
     this.y = surface.y
     this.tilt = this.direction * surface.tilt
     if (Math.abs(this.s) >= lip) {
-      const v = clamp(this.speed + (this.pump > 0 ? 2.1 : 0), 7, 13.75)
       this.flight = 0
-      this.duration = 2 * v / gravity
-      this.launch(v)
-      this.pump = 0
+      this.takeoff(clamp(this.speed, 7, 12.25))
+      this.duration = 2 * this.vy / gravity
     }
   }
 }

@@ -184,3 +184,13 @@ em { color:var(--gold);font-style:normal }
  .return { left:1.5%;font-size:3.7dvh }
 }
 @media (prefers-reduced-motion:reduce) { .contracts button {transition:none} }
+.park-link { display:flex;align-items:center;justify-content:center;gap:.55em;
+  background:var(--ink);transform:skew(-6deg) rotate(-1deg);margin:1.25em auto 0;
+  padding:.62em 1em;font-size:1.12em;letter-spacing:.025em }
+.park-link.selected { color:var(--ink);background:var(--gold) }
+@media (max-aspect-ratio:1/1) {
+  .park-link { font-size:1.4em }
+  .browse h2 { font-size:3.45em }
+  .browse { margin-top:3dvh }
+  .pause .deck { font-size:1.23em }
+}

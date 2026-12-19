@@ -84,6 +84,16 @@ function makeKit(ctx) {
     }),
     steel: sample(2, t => (.45 * noise() + .14 * tone(913, t) + .095 * tone(1544, t)
       + .14 * tone(473, t)) * (.78 + .22 * tone(14, t))),
+    // Short, rounded attack for playable notes above the guitars.
+    pluck: sample(.44, t => {
+      const u = t - .00034 * decay(t, .012)
+      return (.85 * tone(440, u) + .26 * tone(883, u) * decay(t, .067)
+        + .24 * noise() * decay(t, .005)) * decay(t, .098)
+    }),
+    wind: sample(1.83, t => {
+      buzz += (noise() - buzz) * .059
+      return buzz * (.94 + .06 * tone(2.2, t))
+    }),
   }
 }
 
@@ -169,6 +179,8 @@ export class Sound {
     this.mode = 'menu'
     this.muted = false
     this.music = {}
+    this.combo = 0
+    this.lastCue = {}
     // On the title screen prepare samples in idle time, without starting a
     // hardware audio context. An early gesture uses the synchronous fallback.
     globalThis.requestIdleCallback?.(() => {
@@ -199,6 +211,7 @@ export class Sound {
         this.kit ??= makeKit(ctx)
         this.wheels = this.loop(this.kit.wheels)
         this.steel = this.loop(this.kit.steel)
+        this.wind = this.loop(this.kit.wind)
         this.setMode(this.mode)
       } catch {
         this.disabled = true
@@ -221,11 +234,13 @@ export class Sound {
 
   setMuted(muted) {
     this.muted = muted
+    if (muted) this.combo = 0
     if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, .016)
   }
 
   setMode(mode) {
     this.mode = mode
+    if (mode === 'menu' || mode === 'results') this.combo = 0
     if (!this.ctx) return
     this.ride(0, false, false)
     const track = mode === 'pause' ? this.track : mode === 'results' ? 'menu' : mode
@@ -248,16 +263,22 @@ export class Sound {
     if (!speed && !this.speed) return
     this.speed = speed
     const amount = Math.min(1, speed / 22)
+    const wind = Math.min(1, Math.max(0, (speed - 15) / 14))
     const now = this.ctx.currentTime
     this.wheels.volume.setTargetAtTime(grounded && !grinding ? amount * .105 : 0, now, .045)
     this.steel.volume.setTargetAtTime(grinding ? amount * .105 : 0, now, .025)
-    this.wheels.source.playbackRate.setTargetAtTime(.3 + amount, now, .035)
+    this.wind.volume.setTargetAtTime(wind * .145, now, .09)
+    this.wind.source.playbackRate.setTargetAtTime(.7 + wind * .66, now, .09)
+    this.wheels.source.playbackRate.setTargetAtTime(.3 + Math.min(1.42, speed / 22), now, .035)
     this.steel.source.playbackRate.setTargetAtTime(.7 + amount * .46, now, .06)
   }
 
-  play(name) {
+  play(name, points = 0) {
     if (!this.ctx || this.muted) return
     const ctx = this.ctx, now = ctx.currentTime
+    // Several physics steps can be processed in one rendered frame.
+    if (now - this.lastCue[name] < (name === 'draft' ? .72 : .035)) return
+    this.lastCue[name] = now
     const play = (sound, n, level, delay = 0) => {
       const s = ctx.createBufferSource()
       s.buffer = this.kit[sound]
@@ -277,10 +298,54 @@ export class Sound {
         this.lastCoin = now
         notes([7, 14].map(n => n + [0, 3, 5, 7, 10][this.streak]), .053, .155)
         break
-      case 'trick': notes([7, 10, 14, 19], .055, .136); break
+      case 'trick':
+      case 'link':
+      case 'switch': {
+        // Walk up the E minor pentatonic scale until the combo resolves.
+        const root = [-5, -2, 0, 2, 5, 7][Math.min(5, this.combo++)]
+        if (name === 'link') play('pop', 3, .145)
+        if (name === 'switch') play('hat', -5, .072)
+        play('pluck', root, .135)
+        play('pluck', root + (name === 'link' ? 12 : 7), .103, .055)
+        break
+      }
+      case 'bank': {
+        // Larger lines fill out the chord, without turning up the volume.
+        const big = points >= 2500 || this.combo >= 4
+        const linked = points >= 700 || this.combo >= 2
+        const chord = big ? [-5, 2, 7, 10, 14] : linked ? [-5, 2, 7] : [2, 7]
+        this.combo = 0
+        chord.forEach((n, i) => play('pluck', n, big ? .106 : .125, .026 + i * .035))
+        if (big) play('lead', 7, .064, .185)
+        break
+      }
+      case 'perfect': play('pluck', 14, .124); play('pluck', 19, .11, .063); break
+      case 'rush':
+        play('kick', 0, .185)
+        play('air', -9, .37)
+        play('zip', -6, .084)
+        play('air', 5, .22, .14)
+        break
+      case 'draft': play('air', -1, .27); play('pluck', 2, .094); break
+      case 'goal':
+        notes([2, 7, 10, 14], .074, .12)
+        play('lead', 7, .086, .22)
+        break
+      case 'pump': play('kick', 6, .16); play('air', 11, .27); break
+      case 'break':
+        this.combo = 0
+        play('snare', -10, .097)
+        play('pluck', -5, .124)
+        play('pluck', -12, .117, .082)
+        break
       case 'boost': play('air', -5, .41); play('zip', -1, .13); break
       case 'grind': play('crash', 8, .095); play('pop', 7, .22); break
-      case 'hit': play('kick', -3, .22); play('crash', -8, .10); play('snare', -5, .185); break
+      case 'hit':
+        this.combo = 0
+        play('kick', -3, .22)
+        play('crash', -8, .10)
+        play('snare', -5, .185)
+        break
       case 'bell': play('bell',0,.18); break
       case 'tick': play('blip', 2, .19); break
       case 'go': play('lead', 14, .19); play('crash', 2, .086); break

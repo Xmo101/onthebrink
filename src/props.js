@@ -188,9 +188,12 @@ function surfaces() {
 class Shapes {
   positions = []
   colors = []
+  indices = []
   palette = new Map()
 
   triangle(a, b, c, color) {
+    const i = this.positions.length / 3
+    this.indices.push(i, i+1, i+2)
     if (!this.palette.has(color)) this.palette.set(color, new THREE.Color(color).toArray())
     const rgb = this.palette.get(color)
     for (const [x, y, d] of [a, b, c]) {
@@ -201,7 +204,10 @@ class Shapes {
 
   face(a, b, c, d, color) {
     this.triangle(a, b, c, color)
-    this.triangle(a, c, d, color)
+    const i = this.positions.length / 3
+    this.positions.push(d[0],d[1],-d[2])
+    this.colors.push(...this.palette.get(color))
+    this.indices.push(i-3, i-1, i)
   }
 
   box(x, y, d, w, h, length, front, side = front, top = front) {
@@ -228,6 +234,7 @@ class Shapes {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3))
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
+    g.setIndex(this.indices)
     return g
   }
 }
@@ -429,6 +436,7 @@ function finish(scene, b, shadows, d) {
       b.face([x,0.02,z], [x+0.4,0.02,z], [x+0.4,0.02,z+0.4], [x,0.02,z+0.4], (i+j)%2 ? ink : paper)
     }
   }
+  return mesh
 }
 
 export function addProps(scene, run) {
@@ -437,14 +445,39 @@ export function addProps(scene, run) {
   const shade = new THREE.MeshBasicMaterial({color:ink, transparent:true, opacity:0.4, depthWrite:false, side:THREE.DoubleSide})
   const art = new Surfaces()
   const builders = { ramp, hurdle, rail, gravel }
-  for (const f of run.features) {
-    if (Object.hasOwn(builders, f.type)) builders[f.type](solid, shadows, art, f, lights)
+  // Mark offsets into the same four batches, in track order. Every view
+  // needs just one contiguous range per material, including U-turns.
+  const offsets = () => [solid.indices.length, shadows.indices.length, art.positions.length/3, lights.indices.length]
+  const sections = []
+  for (const f of [...run.features].sort((a,b) => a.d-b.d)) {
+    if (!Object.hasOwn(builders, f.type)) continue
+    sections.push({ start:f.d, end:f.d+f.length, offsets:offsets() })
+    builders[f.type](solid, shadows, art, f, lights)
   }
-  finish(scene, solid, shadows, run.stage.length)
+  const end = run.stage.length
+  sections.push({ start:end, end:end+1.2, offsets:offsets() })
+  const banner = finish(scene, solid, shadows, end)
+  const total = offsets()
   const lamp = material.clone()
-  scene.add(new THREE.Mesh(solid.geometry(), material), new THREE.Mesh(shadows.geometry(), shade), art.mesh(),
-    new THREE.Mesh(lights.geometry(), lamp))
-  return (time) => {
+  const meshes = [new THREE.Mesh(solid.geometry(), material), new THREE.Mesh(shadows.geometry(), shade),
+    art.mesh(), new THREE.Mesh(lights.geometry(), lamp)]
+  scene.add(...meshes)
+  // Linear fog hides all detail at far. Keep exponential fog to <1% contrast.
+  const reach = scene.fog?.far ?? 270
+  return (time,d = run.d,current = run) => {
+    const near = d - (current.turn || current.direction < 0 ? reach : 12)
+    const far = d + (current.turn || current.direction !== -1 ? reach : 12)
+    let first = 0
+    while (first < sections.length && sections[first].end < near) first++
+    let last = first
+    while (last < sections.length && sections[last].start <= far) last++
+    const from = sections[first]?.offsets ?? total
+    const to = sections[last]?.offsets ?? total
+    banner.visible = near <= end && far >= end
+    for (let i=0; i<meshes.length; i++) {
+      meshes[i].visible = to[i] > from[i]
+      meshes[i].geometry.setDrawRange(from[i], to[i]-from[i])
+    }
     lamp.color.setRGB(1, 0.2 + 0.8 * (0.5 + 0.5 * cos(time * 6)) ** 4, 0.7)
   }
 }

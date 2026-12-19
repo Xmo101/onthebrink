@@ -88,3 +88,49 @@
  .touch button { font-size:clamp(13px, 3.9vh,20px) }
  #hud .combo,#hud .notice { font-size:1.12em;max-width:45%;bottom:18% }
 }
+#hud .rushing { box-shadow:inset 0 0 5em #ff8700c9 }
+.track i+i { background:var(--pool) }
+.radar { position:absolute;right:2.8%;top:max(14%,64px);height:19%;width:auto;border:.18em solid var(--paper);
+  background:#0a1836d4;border-radius:.65em;box-shadow:0 .17em .55em #11163966 }
+.found-tape { right:3%;top:15% }
+.radar ~ .found-tape { right:auto;left:3%;top:max(17%,68px);font-size:.9em }
+.energy,.balance { left:50%;transform:translateX(-50%) rotate(-3deg) skew(-6deg);
+  font:1.15em var(--display);color:var(--ink);background:var(--pool);
+  letter-spacing:.04em;padding:.26em .75em;white-space:nowrap }
+.energy { top:13% }
+.energy:empty { display:none }
+.rushing ~ .energy { background:var(--gold) }
+.balance { bottom:22%;background:var(--ink);color:var(--gold);font-size:.98em }
+.balance b { font-weight:400 }
+.balance i { display:inline-block;height:.67em;width:6em;transform-origin:left;
+  background:var(--pool);margin:0 .6em }
+.balance span { color:var(--paper) }
+.callout.over-line { bottom:22%;font-size:.94em }
+@media (max-width:740px), (pointer:coarse) {
+  .callout.over-line,.balance { bottom:32% }
+}
+@media (max-aspect-ratio:1/1) {
+  .radar { height:14%;right:4%;top:max(11%,70px) }
+  .energy { top:9.5% }
+  .moves [data-input=link] { position:absolute;bottom:3.25em;right:3.65em }
+  .move [data-input=reverse] { bottom:7.1em;left:.3em }
+  .callout.over-line,.balance { bottom:30% }
+}
+@media (max-height:500px) and (orientation:landscape) {
+  .radar { height:22%;top:21% }
+  .energy { top:18%;font-size:.9em }
+  .moves button,.move button { min-width:2.8em }
+  .callout.over-line,.balance { bottom:28% }
+  .radar ~ .found-tape { top:22% }
+}
+
+.clock.race ~ .energy { top:max(17%,62px) }
+@media (max-aspect-ratio:1/1) { .clock.race ~ .energy { top:11% } }
+@media (max-height:500px) and (orientation:landscape) { .clock.race ~ .energy { top:max(21%,60px) } }
+.touch [data-input=left] svg { transform:scaleX(-1) }
+.touch [data-input=right] svg,.touch [data-input=left] svg { width:1.35em;height:1.35em }
+@media (max-aspect-ratio:1/1) {
+  .moves [data-input=jump] { bottom:3.25em;right:.15em }
+  .move [data-input=push] { min-width:3.05em }
+}
+@media (min-width:741px) and (max-width:950px) { .hotkeys { font-size:.8em } }

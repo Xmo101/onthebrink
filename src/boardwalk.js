@@ -32,13 +32,16 @@ function paint(width, height, draw) {
   return tex
 }
 
-// A small non-indexed mesh writer. Share geometry, atlas and draw calls across each streetscape.
+// Keep the shared diagonal of each painted quad in the index buffer.
 class Block {
   vertices = []
   colors = []
   uvs = []
+  indices = []
 
   triangle(a, b, c, color, end = color) {
+    const i = this.vertices.length / 3
+    this.indices.push(i,i+1,i+2)
     this.vertices.push(a[0], a[1], -a[2], b[0], b[1], -b[2], c[0], c[1], -c[2])
     const [r, g, blue] = rgb(color)
     const [r2, g2, b2] = rgb(end)
@@ -47,7 +50,10 @@ class Block {
 
   face(a, b, c, d, color, end = color) {
     this.triangle(a, b, c, color, end)
-    this.triangle(c, d, a, end, color)
+    const i = this.vertices.length / 3
+    this.vertices.push(d[0], d[1], -d[2])
+    this.colors.push(...rgb(end))
+    this.indices.push(i-1,i,i-3)
   }
 
   // Either direction is playable. Keep both ends but omit the outer face
@@ -96,11 +102,12 @@ class Block {
   mapped(a, b, c, d, [x, y, w, h], color = '#ffffff', end = color) {
     this.face(a, b, c, d, color, end)
     const l = x/2048, r = (x + w)/2048, t = 1 - y/2048, bot = 1 - (y + h)/2048
-    this.uvs.push(l, bot, r, bot, r, t, r, t, l, t, l, bot)
+    this.uvs.push(l, bot, r, bot, r, t, l, t)
   }
 
   build(material) {
     const g = new THREE.BufferGeometry()
+    g.setIndex(this.indices)
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.vertices, 3))
     if (this.uvs.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2))
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
@@ -835,3 +842,6 @@ export function buildBoardwalk(scene, length) {
   update(0, 0, 1)
   return update
 }
+
+// Shared materials and silhouettes for the adjacent skate park.
+export { Block, seed, paint, palm, crowd, store, pier, ocean, coastAtlas, shopAtlas }

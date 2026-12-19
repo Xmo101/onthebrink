@@ -6,7 +6,9 @@ A single-player, 3D inline skating game inspired by *Brink!* (1998). Skate to co
 
 ## Play
 
-Use a browser with WebGL 2 and hardware acceleration. A desktop keyboard or a phone in landscape works best. Choose **Story Mode** for the campaign or **Free Skate** to jump straight into any spot. The boardwalk and halfpipe are endless in Free Skate. To finish a session and save a best score, pause and select **End run**.
+Use a browser with WebGL 2 and hardware acceleration. A desktop keyboard or a phone in landscape works best. Choose **Skate Park** for a 75-second Pup ’n’ Suds jam. Find all five golden paws and score 12,000. Each paw is worth 1,000. The map shows your heading, the remaining paws, rails and ramps. Park jam records are separate from story scores.
+
+Choose **Story Mode** for the campaign. For untimed practice, select **Free Skate** and pick the park, boardwalk or halfpipe. Both race courses are also available. Pause and select **End run** to finish a practice session.
 
 | Action | Keyboard |
 | --- | --- |
@@ -15,23 +17,26 @@ Use a browser with WebGL 2 and hardware acceleration. A desktop keyboard or a ph
 | Jump or pump before a ramp lip | Space |
 | Spin, grab and flip | Z, X and C |
 | Stale grab or rocket air | Steer left or right while tapping X |
-| Turn around on the beach in Free Skate | R |
+| Keep a combo alive on landing | Hold Shift or V, release to score |
+| Retry or turn around on the beach in Free Skate | R |
 | Pause and resume | Esc or P |
 | Toggle audio and fullscreen | M and F |
 | Navigate menus | Arrow keys, Enter, Esc |
 
-On touchscreens, hold the lightning bolt to accelerate. Touch controls accept simultaneous presses.
+On touchscreens, hold the lightning bolt to accelerate. Slide your thumb left or right on the bolt to steer. Hold **Link** before landing to keep a combo going.
 
 ### First line
 
-Roll straight up the first beach ramp. Tap **Z** at takeoff, then **X** when the spin finishes. Line up with the rail on the way down and let your skates lock on. Press **Space** to hop off the rail and tap **C**. The landing banks the points. Different moves multiply the score and quick consecutive landings build a streak.
+In the park, hold **↑** to hit the first ramp. Press **Space** near the top to pump, tap **Z** to spin, then **X** to grab. Land on the center rail and tap **C** for a Makio. Jump off, then hold **Shift** before landing to roll into a wheelie. Jump again or release Shift to bank the combo before the balance meter empties.
+
+A trick button on flat ground starts a hop. Tap different tricks on a rail to switch grinds. Combining moves increases the multiplier, and repeating a line cuts its value. Chain a rail or ramp with three different moves for a Soul Rush. In a race, stay just behind another skater to build up speed and draft past.
 
 | Chapter | Challenge | Prize |
 | --- | --- | --- |
-| Venice Beach | Land a grind and earn 1,800 points | $100 |
-| Pacific High | Beat the X-Bladz racer through the halls | $100 |
-| Canyon Road | With Pup ’n’ Suds, clear six gravel patches. With X-Bladz, finish within 33 seconds. | $200 |
-| Sunset Vert | Earn 7,500 points in 60 seconds. Your final landing counts. | $400 |
+| Venice Beach | Grind two rails and earn 5,000 points | $100 |
+| Pacific High | Beat both X-Bladz racers through the halls | $100 |
+| Canyon Road | With Pup ’n’ Suds, clear six gravel patches. With X-Bladz, finish within 28 seconds. | $200 |
+| Sunset Vert | Match four crew calls and earn 12,000 points in 45 seconds. Your last jump counts. | $400 |
 
 Check **Tape Deck** for hints. Collect the four VHS tapes across either mode to unlock Silver Skates in Free Skate. The game saves story progress, the team choice, tapes, best scores and the audio setting in local storage under `onthebrink:profile:v2`. The save belongs to the current browser and origin. Private browsing and local file settings may limit persistence.
 
@@ -62,19 +67,22 @@ Keep source changes on `main` or a feature branch. The workflow manages the `gh-
 
 ## Working together
 
-The simulation uses fixed 1/120-second steps and runs without a canvas. Three.js renders the terrain and animated riders. Web Audio synthesizes the music and skate sounds. The renderer and simulation share course dimensions so changes to rails, ramps and obstacles stay in sync.
+The simulation splits each display frame into steps of at most 1/120 second and runs without a canvas. Three.js renders the terrain and animated riders. Web Audio synthesizes the music and skate sounds. The renderer and simulation share course dimensions so changes to rails, ramps and obstacles stay in sync.
 
 | Change | Files in `src/` |
 | --- | --- |
 | Tune speed, collisions, tricks and scoring | `run.js` |
+| Change park movement or placement | `park.js`, `park-layout.js`, `motion.js` |
+| Edit park art or collectibles | `park-surfaces.js`, `park-environment.js`, `paws.js` |
+| Tune rivals and drafting | `race.js` |
 | Edit courses, payouts, events and tape clues | `courses.js` |
 | Build one location | `boardwalk.js`, `school.js`, `canyon.js` or `vert.js` |
 | Adjust scenery and rideable objects | `scenery.js`, `props.js` |
-| Change the camera, lighting and effects | `world.js` |
+| Change the camera, lighting and effects | `world.js`, `trails.js` |
 | Work on poses, gear and riders | `skater.js` |
 | Change menus and controls | `main.js`, `menus.js`, `hud.js`, `icons.js` and the CSS files |
 | Compose a loop or effect | `sound.js` |
 
 Work on separate branches and keep generated files in `dist/` out of commits. For simultaneous work, one person can tune `run.js` and `test/run.test.js` while the other edits a location module. Coordinates use metres with positive course distance pointing down the negative Z axis.
 
-The simulation tests play both story routes, exercise all four pickup conditions, check that idle input loses, and cover scoring, repeat moves, pipe geometry and free skate turns. After changing visuals or input, also test on a real WebGL canvas. Check one race, pause and resume, try touch controls, and reload to confirm the save.
+The simulation tests play both story routes, exercise all four pickup conditions, check that idle input loses, and cover scoring, wheelies, park goals, race lines, steering latency, pipe geometry and free skate turns. After changing visuals or input, also test on a real WebGL canvas. Check one race, pause and resume, try touch controls, and reload to confirm the save.

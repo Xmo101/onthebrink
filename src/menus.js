@@ -14,6 +14,7 @@ const back = '<button class="return" data-action="back">' + icon('back') + ' Bac
 export function title(profile) {
   const { progress, tapes } = profile
   const options = [
+    ['park', 'Skate park'],
     ['story', progress > 0 && progress < 4 ? 'Continue story' : 'Story mode'],
     ['free', 'Free skate'], ['help', 'How to play'], ['tapes', 'Tape deck'],
   ]
@@ -55,6 +56,7 @@ export function selectCourse(profile) {
         <span>Best &nbsp; ${number(profile.records[i])} ${icon(profile.tapes.includes(i) ? 'tape' : 'arrows')}</span>
       </button>`).join('')}
     </div>
+    <button class="park-link" data-action="practice">${icon('skate')} Venice Skate Park &nbsp; / &nbsp; Endless ${icon('arrows')}</button>
     ${back}
   </div>`
 }
@@ -96,7 +98,7 @@ export function controls() {
   const rows = [
     ['← →', 'A D', 'Steer'], ['↑ ↓', 'W S', 'Accelerate / Brake'], ['Space', '', 'Jump / Pump on vert'],
     ['Z', '', '360 spin'], ['X', '', 'Grab + steer for variants'], ['C', '', 'Backflip'],
-    ['R', '', 'U-turn on beach free skate'], ['Esc', 'P', 'Pause'],
+    ['Shift', 'V', 'Hold to link, release to score'], ['R', '', 'Retry / U-turn on beach free skate'], ['Esc', 'P', 'Pause'],
   ]
   return `<div class="sheet manual">
     <h2>How to <em>play</em></h2>
@@ -105,12 +107,12 @@ export function controls() {
         ${(keys + (alt ? ' / ' + alt : '')).split(' ').map(k => k === '/' ? k : '<kbd>'+k+'</kbd>').join(' ')}
         </span>${label}</div>`).join('')}</div>
       <article>
-        <h3>On the street</h3>
-        <p>You roll automatically. Steer straight onto rails to grind, then jump off into a trick. Jump the hurdles and dodge loose gravel.</p>
-        <h3>In the air</h3>
-        <p>Tap different tricks in sequence to multiply points. Land a trick for speed. Keep landing moves within three seconds for a streak bonus.</p>
-        <h3>On the halfpipe</h3>
-        <p>Turns and launches are automatic. Pump just before the lip for extra air. Pause to end a free skate session.</p>
+        <h3>Skate park</h3>
+        <p>Push, turn and brake to explore. Collect gold paws for 1,000 each. Jump near a ramp’s peak for extra air.</p>
+        <h3>Chain your tricks</h3>
+        <p>Tap tricks in the air or on a rail. Hold Link as you land to wheelie. Jump again or release before the meter runs out.</p>
+        <h3>Go faster</h3>
+        <p>Mix tricks for speed. Repeat a line and it pays less. In races, tuck in behind a skater to draft.</p>
       </article>
     </div>
   </div>${back}`
@@ -119,12 +121,30 @@ export function controls() {
 export function paused(run) {
   const actions = [['resume', 'Resume'], ['retry', 'Restart run']]
   if (run.free) actions.push(['end', 'End run'])
+  else if (run.park) actions.push(['practice', 'Skate untimed'])
   actions.push(['help', 'How to play'], ['home', 'Main menu'])
   return `<div class="pause"><small>${run.stage.name}</small><h2>Paused</h2>${deck(actions)}</div>`
 }
 
-export function results(run, record) {
+export function results(run, record, parkBest) {
   const { free, index, score, time, stage, won, bestCombo } = run
+  if (run.park) {
+    const title = free ? 'Session over' : won ? 'Clean sweep!' : 'Time’s up!'
+    const info = free ? 'Take the same lines into the 75-second jam.' :
+      won ? 'All five paws for Pup ’n’ Suds! Can you beat your best line?' :
+      stage.goal + ' Switch tricks on a rail or hold Link when you land to build a bigger combo.'
+    return `<div class="sheet recap">
+      <div class="eyebrow">${stage.event} &nbsp; / &nbsp; Jam best &nbsp; ${number(parkBest)}</div>
+      <h2>${title}</h2>
+      <p>${info}</p>
+      <div class="results">
+        <div>${record ? 'New best!' : 'Score'}<strong>${number(score)}</strong></div>
+        <div>Paws<strong>${run.pawCount} / 5</strong></div>
+        <div>Best combo<strong>${number(bestCombo)}</strong></div>
+      </div>
+      ${deck([['park', free ? 'Start jam' : 'Retry jam'], ['practice', 'Skate untimed'], ['home','Main menu']])}
+    </div>`
+  }
   const ending = !free && won && run.vert
   const head = free ? 'Session over' : !won ? 'So close!' : ending ? 'Soul skaters!' : 'Run cleared!'
   let message = free ? stage.name : !won ? stage.goal + ' ' + stage.tip : ending
@@ -133,8 +153,8 @@ export function results(run, record) {
   if (run.tape) message += ' Tape found!'
   const next = free ? ['free','Pick a spot'] : !won ? ['retry','Try again'] : ending ? ['free','Free skate'] : ['story','Next chapter']
   const stat = [
-    ['Grinds',run.grinds], ['Place',run.metGoal() ? '1st' : '2nd'],
-    ['Clear',run.cleared + ' / 8'], ['Best combo', number(bestCombo)],
+    ['Grinds',run.grinds], ['Place',['1st','2nd','3rd'][run.place-1]],
+    ['Clear',run.cleared + ' / 8'], free ? ['Best combo', number(bestCombo)] : ['Crew calls', run.callCount],
   ][index]
   return `<div class="sheet recap">
     <div class="eyebrow">${stage.event} &nbsp; / &nbsp; ${free ? 'Free skate' : 'Story mode'}</div>

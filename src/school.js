@@ -370,12 +370,13 @@ class Bay {
     const a = x - w / 2, b = x + w / 2, f = d - l / 2, k = d + l / 2
     const u = y + h / 2, v = y - h / 2
     const shade = h > 1.8 ? 0.62 : 1
+    // The school camera always looks down the hall from within the lanes.
+    // Omit the far cap and faces pointing out of its entire reachable volume.
     this.quad([a,u,f], [b,u,f], [b,v,f], [a,v,f], color, 'white', 1, shade)
-    this.quad([b,u,k], [a,u,k], [a,v,k], [b,v,k], color, 'white', 0.64)
-    this.quad([a,u,k], [b,u,k], [b,u,f], [a,u,f], color, 'white', 1.15)
-    this.quad([a,v,f], [b,v,f], [b,v,k], [a,v,k], color, 'white', 0.55)
-    this.quad([a,u,k], [a,u,f], [a,v,f], [a,v,k], color, 'white', 0.95, 0.95 * shade)
-    this.quad([b,u,f], [b,u,k], [b,v,k], [b,v,f], color, 'white', 0.72, 0.72 * shade)
+    if (u < 6.5) this.quad([a,u,k], [b,u,k], [b,u,f], [a,u,f], color, 'white', 1.15)
+    if (v > 2) this.quad([a,v,f], [b,v,f], [b,v,k], [a,v,k], color, 'white', 0.55)
+    if (a > -6) this.quad([a,u,k], [a,u,f], [a,v,f], [a,v,k], color, 'white', 0.95, 0.95 * shade)
+    if (b < 6) this.quad([b,u,f], [b,u,k], [b,v,k], [b,v,f], color, 'white', 0.72, 0.72 * shade)
   }
 
   side(x, y, d, w, h, color, id, shade = 1) {
@@ -483,8 +484,10 @@ function palm(b, x, d, height) {
         const a = point(t,stem(t),0), end = point(next,stem(next),0)
         const edge = point(t+.08,stem(t)-.24,(.17 + Math.sin(t*Math.PI)*.19)*side)
         const tip = point(next+.07,stem(next)-.34,(.1 + Math.sin(next*Math.PI)*.14)*side)
+        const k = b.positions.length/3
         b.quad(a,edge,tip,end,shade)
-        b.quad(a,end,tip,edge,shade)
+        // Reuse the same vertices for the underside of the frond.
+        b.indices.push(k,k+1,k+3,k+1,k+2,k+3)
       }
     }
   }
@@ -597,7 +600,8 @@ function sunset(scene, length) {
   skyMap.colorSpace = THREE.SRGBColorSpace
   const horizon = new THREE.Mesh(new THREE.PlaneGeometry(660,132),
     new THREE.MeshBasicMaterial({map:skyMap,depthWrite:false,fog:false}))
-  horizon.renderOrder=-1
+  // Most of the sky is behind opaque walls. Let depth testing skip it.
+  horizon.renderOrder=1
   scene.add(horizon)
 
   // Faint afternoon haze catches the light under the west-facing windows.
@@ -643,7 +647,7 @@ export function buildSchool(scene, length) {
     horizon.position.z = -distance-132
     fluorescent.color.setScalar(1 - 0.32 * Math.pow(Math.sin(time * 1.8), 24))
     for (const { mesh, start } of chunks) {
-      mesh.visible = start + bay >= distance - 25 && start <= distance + scene.fog.far
+      mesh.visible = start + bay >= distance - 9 && start <= distance + scene.fog.far
     }
   }
 }
