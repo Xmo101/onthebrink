@@ -8,6 +8,8 @@ A single-player, 3D inline skating game inspired by *Brink!* (1998). Skate to co
 
 Use a browser with WebGL 2 and hardware acceleration. A desktop keyboard or a phone in landscape works best. Choose **Skate Park** for a 75-second Pup ’n’ Suds jam. Find all five golden paws and score 12,000. Each paw is worth 1,000. The map shows your heading, the remaining paws, rails and ramps. Park jam records are separate from story scores.
 
+The story now opens on the same hill: Venice Beach is a branching 1.4 km descent to the pier. Choose **Downhill Run** to race it against the clock as Sundown Grade. Take the rooftops, the main street or the banked gully, grind the plaza handrails, pick the truck yard or the rail chain, then clear the canal by the bridge or a kicker. Reach the pier in 80 seconds. This run uses the force-based skating model in `physics.js`: speed comes from stride power, drag and the slope, grip limits how hard you can turn, and jumps and landings are ballistic.
+
 Choose **Story Mode** for the campaign. For untimed practice, select **Free Skate** and pick the park, boardwalk or halfpipe. Both race courses are also available. Pause and select **End run** to finish a practice session.
 
 | Action | Keyboard |
@@ -33,10 +35,12 @@ A trick button on flat ground starts a hop. Tap different tricks on a rail to sw
 
 | Chapter | Challenge | Prize |
 | --- | --- | --- |
-| Venice Beach | Grind two rails and earn 5,000 points | $100 |
-| Pacific High | Beat both X-Bladz racers through the halls | $100 |
+| Venice Beach | Skate the hill down to the pier in 90 seconds, grinding two rails and earning 5,000 points on the way | $100 |
+| Pacific High | Beat both X-Bladz racers down the hillside campus, from the front steps to the gym | $100 |
 | Canyon Road | With Pup ’n’ Suds, clear six gravel patches. With X-Bladz, finish within 28 seconds. | $200 |
 | Sunset Vert | Match four crew calls and earn 12,000 points in 45 seconds. Your last jump counts. | $400 |
+
+The two downhills and the halfpipe run on the force model in `physics.js`. On the halfpipe you drop in from the deck, and air comes from pumping: press **Space** as you climb a wall to straighten up through the curve and pop off the lip.
 
 Check **Tape Deck** for hints. Collect the four VHS tapes across either mode to unlock Silver Skates in Free Skate. The game saves story progress, the team choice, tapes, best scores and the audio setting in local storage under `onthebrink:profile:v2`. The save belongs to the current browser and origin. Private browsing and local file settings may limit persistence.
 

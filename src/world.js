@@ -10,6 +10,7 @@ import { clamp, angleDelta } from './motion.js'
 import { buildParkEnvironment } from './park-environment.js'
 import { buildParkSurfaces } from './park-surfaces.js'
 import { halfWidth, halfLength } from './park-layout.js'
+import { buildHill } from './hill-view.js'
 import { createTrails } from './trails.js'
 import { createPaws } from './paws.js'
 
@@ -121,7 +122,7 @@ export class World {
   load(run) {
     // Restarts reuse the scene, textures and compiled programs.
     const previous = this.run
-    if (previous && previous.index === run.index && previous.silver === run.silver &&
+    if (previous && previous.index === run.index && !previous.hill === !run.hill && previous.silver === run.silver &&
         previous.sponsored === run.sponsored) {
       this.run = run
       this.fx.update(1)
@@ -138,19 +139,22 @@ export class World {
       this.animate = buildParkEnvironment(scene)
       buildParkSurfaces(scene)
       this.paws = createPaws(scene,run)
+    } else if (run.hill) {
+      this.animate = buildHill(scene,run.course)
     } else {
       this.animate = builders[run.index](scene,run.stage.length)
       if (!run.vert) this.props = addProps(scene,run)
       this.tape = cassette(scene,run)
       if (run.index === 2) this.bend = bendCanyon(scene)
     }
-    if (run.index === 0 || run.index === 2 || run.park) this.sky = coast(scene,run.park,this.panorama)
+    if ((run.index === 0 && !run.hill) || run.index === 2 || run.park) this.sky = coast(scene,run.park,this.panorama)
     this.player = createRider(scene,run)
     this.trails = createTrails(scene,this.player.root)
     this.opponents = run.rivals.map((_,i) => createRider(scene,run,true,i===1))
 
     // Only moving bodies cast dynamic shadows. Track geometry has its own baked light.
-    this.renderer.shadowMap.enabled = !run.vert && !this.simpleShadows
+    // The hill slopes away from a flat shadow plane, so it uses contact shadows.
+    this.renderer.shadowMap.enabled = !run.vert && !run.hill && !this.simpleShadows
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     if (this.renderer.shadowMap.enabled) {
       light.castShadow = true
@@ -177,7 +181,8 @@ export class World {
   }
 
   event(type,f) {
-    const {x,y,d} = this.run
+    const {x,d} = this.run
+    const y = this.run.y + (this.run.base || 0)
     if (type === 'tape') this.fx.burst(x,y+1,-d,12,[0xffca08,0xffef61,0xffffff])
     if (type === 'goal') this.fx.burst(x, y+1.35,-d,36,[0xffe100,0xffa020,0xffffff])
     if (type === 'rush') this.fx.burst(x,y+.3,-d,22,[0xff5c00,0xffa020,0xffe344])
@@ -193,6 +198,7 @@ export class World {
     const r = this.run
     const { speed, time, phase, steer, hit, direction } = r
     let { x, y, d } = r
+    if (r.hill) y += r.base
     const offset = r.catchOffset
     if (offset && time < offset.time+.105) {
       const remaining = 1 - THREE.MathUtils.smoothstep(time-offset.time,0,.105)
@@ -249,20 +255,20 @@ export class World {
     const yaw = (direction === -1 ? PI : 0) + PI * turn * turn * (3 - 2*turn)
     const turnRatio = r.turn/.52
     const turnSide = x > 0 ? -1 : 1
-    const heading = r.park ? -r.angle : yaw + direction * turnSide * PI * turnRatio**2 * (3 - 2*turnRatio)
-    const pitch = r.vert || r.park ? r.tilt : r.onRamp ? .25 : 0
+    const heading = r.park || r.hill ? -r.angle : yaw + direction * turnSide * PI * turnRatio**2 * (3 - 2*turnRatio)
+    const pitch = r.vert || r.park || r.hill ? r.tilt : r.onRamp ? .25 : 0
     mount.position.set(x,y,-d)
-    mount.rotation.set(pitch,heading - steer * (r.park ? .05 : r.vert ? .1 : .28),0,'YXZ')
+    mount.rotation.set(pitch,heading - steer * (r.park || r.hill ? .05 : r.vert ? .1 : .28),r.hill ? -r.lean : 0,'YXZ')
     const progress = r.trickTime > 0 ? 1 - r.trickTime / r.rotationDuration : 0
     const spin = progress * Math.PI * 2
     pivot.rotation.set(r.rotation === 'flip' ? spin : 0, r.rotation === 'spin' ? spin : 0,0)
     this.player.pose({time:this.timer,phase,speed,steer,air:this.air,
       trick:r.pose,grind:this.grind,manual:Number(!!r.manual),style:r.style,hit:clamp(hit * 1.9),stumble:clamp(sin(PI*hit/.95)*1.35),
-      crouch:Math.max(r.impact*.85,r.pump > 0 ? 1 : r.boost > 0 ? .6 : 0)})
+      crouch:Math.max(r.impact*.85,r.crouch ?? (r.pump > 0 ? 1 : r.boost > 0 ? .6 : 0))})
     this.trails(r,dt,heading)
     const height = r.vert ? y - 4.5 : y
     shadow.visible = !r.playerAir && !r.grind
-    shadow.position.set(x,r.vert || r.park || r.onRamp ? y+.04 : .03,-d)
+    shadow.position.set(x,r.vert || r.park || r.hill || r.onRamp ? y+.04 : .03,-d)
     shadow.rotation.set(pitch,heading,0,'YXZ')
     shadow.position.z += sin(pitch)*direction*.045
     shadow.scale.set(.74,1,1.05).multiplyScalar(1 - .12 * clamp(height,0,4))
@@ -274,9 +280,9 @@ export class World {
       o.shadow.visible = visible && !a.playerAir && !a.grind
       if (!visible) continue
       const bend = this.bend ? clamp(ahead,0,60)**2 : 0
-      const px = a.x + .004*sin(d/46)*bend, py = a.y - .0012*bend
+      const px = a.x + .004*sin(d/46)*bend, py = a.y - .0012*bend + (r.hill ? r.course.baseAt(a.d) : 0)
       o.mount.position.set(px,py,-a.d)
-      o.mount.rotation.set(a.onRamp ? .25 : 0,-.27*(a.steer || 0),0,'YXZ')
+      o.mount.rotation.set(r.hill ? -Math.atan(r.grade) : a.onRamp ? .25 : 0,-.27*(a.steer || 0),0,'YXZ')
       o.shadow.position.set(px,py+.025,-a.d)
       o.shadow.scale.setScalar(.72)
       o.pose({ time, speed:a.speed, phase:a.phase, air:Number(!!a.playerAir),
@@ -301,6 +307,16 @@ export class World {
       cam.position.set(cx,2.73 + Math.max(clearance,this.lift*.82),-cd)
       cam.lookAt(x+dx*3.7, .88+this.lift*.79,-d-dd*3.7)
       cam.rotateZ(-steer*.039)
+    } else if (r.hill) {
+      // Chase from uphill, looking down the fall line.
+      this.lift = ease(this.lift,y,dt,9)
+      this.chase += angleDelta(this.chase,r.angle)*(1-Math.exp(-7*dt))
+      const behind = portrait ? 6 : 5.2, grade = r.grade
+      const dx = sin(this.chase), dd = cos(this.chase)
+      const jitter = this.shake * sin(time * 130)
+      cam.position.set(x - dx*behind + jitter, this.lift + 2.7 + grade*behind*dd + jitter, -(d - dd*behind))
+      cam.lookAt(x + dx*4, this.lift + .7 - grade*4*dd, -d - dd*4)
+      cam.rotateZ(-steer*.035 + jitter*.1)
     } else if (r.vert) {
       // Broadcast angle keeps both take-off and return visible without reversing the camera.
       const offset = (portrait ? 7.5 : 5.6) - .95 * THREE.MathUtils.smoothstep(y,4.5,8.5)

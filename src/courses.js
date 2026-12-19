@@ -2,10 +2,10 @@
 // The two routes through chapter three lead to the same mortgage payment.
 export const stages = [
   {
-    name: 'Venice Beach', event: 'Soul Skaters', kind: 'Boardwalk', length: 620, prize: 100, target: 5000,
+    name: 'Venice Beach', event: 'Soul Skaters', kind: 'Boardwalk', length: 620, prize: 100, target: 5000, limit: 90,
     story: 'Dad threw his back out. We’re $800 short on the mortgage, and my shift washing dogs won’t cover it. The crew talked Pup ’n’ Suds into sponsoring our first jam. Now we have to give them a show.',
-    goal: 'Grind 2 rails and score 5,000.',
-    tip: 'Ride the first ramp into the middle rail. Then steer right for the next one. Tap tricks while grinding for extra points.',
+    goal: 'Grind 2 rails, score 5,000 and reach the pier in 90 seconds.',
+    tip: 'The hill to the pier forks all the way down. Line up with a rail to lock on, tap tricks while grinding and pump off the kickers.',
     tape: 'The original four', hint: 'Ride the right rail just past the first hurdle.',
     note: 'A sun-bleached label reads “Peter, Jordy, Gabriella & B.” Below it, in a different pen, “SOUL SKATERS.” No sponsors on this one.',
   },
@@ -13,7 +13,7 @@ export const stages = [
     name: 'Pacific High', event: 'Hall Pass', kind: 'Hallway race', length: 540, prize: 100,
     story: 'They hung a NO SKATING sign right over the trophy case. Someone stuck an X-Bladz tryout flyer on it. The scouts want a race from the lockers to the gym. I’ve got until the next bell.',
     goal: 'Beat both X-Bladz racers to the gym.',
-    tip: 'Hold accelerate and tuck in behind a racer to draft. Use the extra speed to pass, then land tricks to stay ahead.',
+    tip: 'The campus runs downhill from the front steps to the gym. Tuck in behind a racer to draft, pick the rail lines through the quad and clear the pool by the boards or a kicker.',
     tape: 'Nunya', hint: 'Hit the ramp just left of center at 165 m.',
     note: 'Found in locker 98. The tape sleeve asks what business a skater has in a school hallway. Someone wrote “NUNYA” in permanent marker.',
   },
