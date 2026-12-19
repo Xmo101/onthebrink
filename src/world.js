@@ -140,7 +140,7 @@ export class World {
       buildParkSurfaces(scene)
       this.paws = createPaws(scene,run)
     } else if (run.hill) {
-      this.animate = buildHill(scene,run.course)
+      this.animate = buildHill(scene,run.course,this.panorama)
     } else {
       this.animate = builders[run.index](scene,run.stage.length)
       if (!run.vert) this.props = addProps(scene,run)

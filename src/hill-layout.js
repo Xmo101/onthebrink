@@ -6,7 +6,7 @@ export const halfWidth = 18
 // Build a course from its grade profile and a function that lays out the
 // features. Every course gets its own pads, rails, pits and ground lookup.
 function createCourse(stage, grades, build) {
-  const pads = [], rails = [], pits = []
+  const pads = [], rails = [], pits = [], gaps = []
   const gradeAt = d => {
     let grade = grades[0][1]
     for (const [from, g] of grades) if (d >= from) grade = g
@@ -44,8 +44,13 @@ function createCourse(stage, grades, build) {
     rail(x, d - 2, height, x, d + length, height)
   }
   const divider = (x, d0, d1) => pad('wall', x - 1, x + 1, d0, d1, 6)
-  const pit = (d0, d1, depth = 3.5) => pits.push({ x0: -halfWidth, x1: halfWidth, d0, d1, depth, exit: d1 + 5 })
-  build({ pad, rail, kicker, lander, block, car, ledge, divider, pit })
+  // A named gap pays out when the rider crosses it without touching the ground.
+  const gap = (name, x0, x1, d0, d1, points = 400) => gaps.push({ name, x0, x1, d0, d1, points })
+  const pit = (d0, d1, depth = 3.5, name = 'Canal Gap') => {
+    pits.push({ x0: -halfWidth, x1: halfWidth, d0, d1, depth, exit: d1 + 5 })
+    gap(name, -halfWidth, halfWidth, d0, d1, 600)
+  }
+  build({ pad, rail, kicker, lander, block, car, ledge, divider, pit, gap })
 
   const cell = 20, grid = new Map()
   for (const p of pads) {
@@ -71,7 +76,7 @@ function createCourse(stage, grades, build) {
     }
     return { h, sx, sd, pad: top, pit: top ? null : hole }
   }
-  return { stage, grades, pads, rails, pits, gradeAt, baseAt, surface, breaks: grades.map(g => g[0]) }
+  return { stage, grades, pads, rails, pits, gaps, gradeAt, baseAt, surface, breaks: grades.map(g => g[0]) }
 }
 
 // Sundown Grade: the hill above Venice Beach, down to the pier.
@@ -80,13 +85,16 @@ export const sundown = createCourse({
   goal: 'Reach the pier in 80 seconds or less.',
   tip: 'Every fork has a fast line and a high-scoring one. Pump off the kickers and land tricks for speed.',
 }, [[0, .05], [60, .11], [330, .2], [420, .1], [760, .04], [830, .13], [1150, .18], [1400, .03]],
-({ pad, rail, kicker, lander, block, car, ledge, divider, pit }) => {
+({ pad, rail, kicker, lander, block, car, ledge, divider, pit, gap }) => {
   // 1. The drop-in: an easy rail on each side and a kicker down the middle.
   rail(-8, 26, .75, -8, 58, .75)
   rail(8, 46, .75, 8, 82, .75)
   kicker(0, 40, 6)
   ledge(0, 72, 30)
   kicker(-9, 96)
+  car(-9, 105)
+  car(-9, 111)
+  gap('Car Hop', -11.5, -6.5, 102, 116)
   kicker(9, 112)
   car(-3, 124)
   car(4, 132)
@@ -101,13 +109,20 @@ export const sundown = createCourse({
   for (const d of [201, 248]) pad('ramp', -17, -8, d, d + 4, 0, { rise: [3.2, 4] })
   rail(-10, 168, 3.9, -10, 199, 3.9)
   rail(-15, 218, 3.9, -15, 246, 3.9)
-  rail(-12, 264, 3.9, -12, 298, 3.9)
+  rail(-12, 264, 3.9, -12, 296, 3.9)
+  // A rail off the last roof drops all the way back to the street.
+  rail(-9, 286, 3.9, -9, 322, .9)
+  gap('Roof Gap', -17, -8, 205, 214, 500)
+  gap('Roof Gap', -17, -8, 252, 262, 500)
   lander(-12.5, 300, 9, 12, 3.2)
   for (const d of [209, 256]) block('crate', -12, d, 3, 2, .9)
   rail(0, 165, .8, 0, 225, .8)
   car(3, 188)
   car(-3, 208)
   kicker(-2.5, 236)
+  car(-2.5, 246)
+  car(-2.5, 252)
+  gap('Car Hop', -5, 0, 242, 257)
   kicker(2.5, 266)
   car(0, 288)
   ledge(3.5, 296, 22)
@@ -124,6 +139,7 @@ export const sundown = createCourse({
   for (const x of [-11, 0, 11]) rail(x, 334, .85, x, 416, .85)
   kicker(5.5, 330, 6, 7, 1.9)
   block('planter', 5.5, 344, 6, 16, 1.2)
+  gap('Planter Gap', 2.5, 8.5, 337, 360, 500)
   block('planter', -5.5, 352, 4, 6, 1.2)
   block('planter', -5.5, 388, 4, 6, 1.2)
   kicker(-5.5, 372, 4, 6, 1.5)
@@ -134,6 +150,7 @@ export const sundown = createCourse({
   block('truck', -9, 465, 2.8, 10, 2.8)
   rail(-9, 466, 3.5, -9, 474, 3.5)
   block('truck', -9, 488, 2.8, 10, 2.8)
+  gap('Truck Gap', -10.4, -7.6, 475, 488, 600)
   lander(-9, 498, 2.8, 8, 2.8)
   for (const [x, d] of [[-14, 520], [-5, 545], [-12, 580], [-4, 610], [-15, 705]]) car(x, d)
   kicker(-13, 548)
@@ -152,6 +169,9 @@ export const sundown = createCourse({
 
   // 5. The canal. One narrow bridge, or a kicker on either side to clear it.
   pit(790, 804)
+  // Or grind straight across the water.
+  rail(-6, 780, .8, -6, 812, .8)
+  rail(6, 780, .8, 6, 812, .8)
   pad('bridge', -2, 2, 789.5, 804.5, 0)
   kicker(-10, 779, 7, 9, 2)
   kicker(10, 779, 7, 9, 2)
@@ -160,7 +180,7 @@ export const sundown = createCourse({
   // 6. Staggered walls keep changing which lane is open.
   divider(-6, 860, 940)
   divider(6, 900, 1000)
-  divider(0, 1010, 1100)
+  divider(0, 1040, 1100)
   rail(-12, 850, .8, -12, 900, .8)
   kicker(0, 852)
   car(-1, 880)
@@ -172,6 +192,8 @@ export const sundown = createCourse({
   rail(-3.4, 952, 2.7, -3.4, 988, 2.7)
   rail(3.4, 952, 2.7, 3.4, 988, 2.7)
   kicker(0, 982, 5, 6, 1.2, 2)
+  lander(0, 1012, 8, 12, 2)
+  gap('Deck Drop', -4, 4, 990, 1012, 500)
   for (const [x, d] of [[-12, 960], [-10, 1000], [12, 1020], [6, 1060], [-3.5, 1050]]) car(x, d)
   kicker(-12, 1024)
   rail(-8, 1040, .8, -8, 1096, .8)
@@ -183,8 +205,16 @@ export const sundown = createCourse({
   rail(-10, 1160, .85, -10, 1300, .85)
   rail(10, 1190, .85, 10, 1330, .85)
   for (const d of [1172, 1230, 1288]) kicker(0, d, 7, 7, 1.8)
+  car(0, 1184)
+  car(0, 1190)
+  gap('Car Hop', -3.5, 3.5, 1180, 1195)
   for (const [x, d] of [[-4.5, 1200], [4.5, 1255], [-4.5, 1300], [5, 1318]]) block('crate', x, d, 3.4, 1.2, .9)
+  // The last gap: a channel before the pier. Clear it off the big kicker,
+  // grind a rail across, or take a narrow bridge at either edge.
   kicker(0, 1348, 12, 10, 2.5)
+  pit(1372, 1392, 3.5, 'Pier Gap')
+  for (const x of [-10, 10]) rail(x, 1360, .85, x, 1398, .85)
+  for (const x of [-15, 15]) pad('bridge', x - 1.5, x + 1.5, 1371.5, 1392.5, 0)
   ledge(-6, 1400, 30)
   ledge(6, 1400, 30)
 })
@@ -196,7 +226,7 @@ export const { pads, rails, pits, surface, baseAt, gradeAt } = sundown
 export const campus = createCourse({
   length: 1080, theme: 'school',
 }, [[0, .06], [40, .2], [110, .09], [420, .18], [500, .1], [760, .04], [830, .14], [1040, .03]],
-({ pad, rail, kicker, lander, block, car, ledge, divider, pit }) => {
+({ pad, rail, kicker, lander, block, car, ledge, divider, pit, gap }) => {
   const table = (x, d) => block('table', x, d, 2, 2.4, .8)
   const bus = (x, d) => block('bus', x, d, 2.8, 11, 2.8)
 
@@ -205,6 +235,7 @@ export const campus = createCourse({
   for (const x of [-10, 0, 10]) rail(x, 44, .85, x, 106, .85)
   kicker(5.5, 37, 6, 7, 1.9)
   block('planter', 5.5, 52, 6, 14, 1.2)
+  gap('Planter Gap', 2.5, 8.5, 44, 66, 500)
   ledge(-5, 60, 30, .6)
 
   // 2. The quad. Lockers split it into the covered walk, the planters and
@@ -225,6 +256,9 @@ export const campus = createCourse({
   rail(0, 285, .8, 0, 328, .8)
   for (const [x, d] of [[9, 165], [13, 180], [16, 165], [10, 200], [14.5, 215], [9, 235], [13, 250], [16.5, 240]]) table(x, d)
   kicker(12.5, 270)
+  table(12.5, 279)
+  table(12.5, 283)
+  gap('Table Hop', 10, 15, 276, 286)
   ledge(16, 280, 30)
 
   // 3. The bus loop: a kicker onto the roofs, or weave between them.
@@ -232,6 +266,7 @@ export const campus = createCourse({
   bus(-9, 347)
   rail(-9, 348, 3.5, -9, 357, 3.5)
   bus(-9, 371)
+  gap('Bus Gap', -10.4, -7.6, 358, 371, 600)
   lander(-9, 382, 2.8, 8, 2.8)
   kicker(8, 330)
   bus(9, 356)
@@ -244,6 +279,7 @@ export const campus = createCourse({
   for (const x of [-11, 0, 11]) rail(x, 424, .85, x, 496, .85)
   kicker(-5.5, 420, 6, 7, 1.9)
   block('planter', -5.5, 434, 6, 14, 1.2)
+  gap('Planter Gap', -8.5, -2.5, 427, 448, 500)
   block('planter', 5.5, 450, 4, 6, 1.2)
   kicker(5.5, 470, 4, 6, 1.5)
 
@@ -264,7 +300,9 @@ export const campus = createCourse({
   kicker(4.5, 700)
 
   // 6. The pool. Take the diving boards or clear it off a kicker.
-  pit(790, 804, 3)
+  pit(790, 804, 3, 'Pool Gap')
+  rail(-6, 780, .8, -6, 812, .8)
+  rail(6, 780, .8, 6, 812, .8)
   pad('bridge', -2, 2, 789.5, 804.5, 0)
   kicker(-10, 779, 7, 9, 2)
   kicker(10, 779, 7, 9, 2)

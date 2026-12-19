@@ -37,18 +37,35 @@ test('holding accelerate straight down is too slow, and so is coasting', () => {
   }
 })
 
-test('the canal needs the bridge or enough speed off a kicker', () => {
+test('the canal can be crossed by the bridge, a kicker or a rail', () => {
   const at = (x, speed) => {
     const run = new Run(5)
     Object.assign(run, { x, d: 760, speed, angle: 0 })
     const keys = new Set(speed > 10 ? ['push'] : [])
     while (run.d < 815 && run.time < 20) run.step(1 / 120, keys)
-    return run.wipeouts
+    return run
   }
-  assert.equal(at(0, 20), 0)      // the bridge
-  assert.equal(at(10, 21), 0)     // a kicker at full speed
-  assert.equal(at(-6, 20), 1)     // neither
-  assert.equal(at(10, 8), 1)      // a kicker without the speed
+  assert.equal(at(0, 20).wipeouts, 0)      // the bridge
+  assert.equal(at(10, 21).wipeouts, 0)     // a kicker at full speed
+  assert.equal(at(-6, 20).wipeouts, 0)     // grinding the rail across
+  assert.equal(at(-14, 20).wipeouts, 1)    // none of them
+  assert.equal(at(10, 8).wipeouts, 1)      // a kicker without the speed
+  // Clearing it in the air or on the rail pays the gap. The bridge doesn't.
+  assert.ok(at(10, 21).combo.includes('Canal Gap') || at(10, 21).gapCount === 1)
+  assert.equal(at(-6, 20).gapCount, 1)
+  assert.equal(at(0, 20).gapCount, 0)
+})
+
+test('a clean line collects several named gaps, each only once', () => {
+  const names = []
+  const run = new Run(5)
+  const add = run.addMove.bind(run)
+  run.addMove = (name, value) => { if (run.course.gaps.some(g => g.name === name)) names.push(name); add(name, value) }
+  ride(run, street)
+  assert.equal(run.wipeouts, 0)
+  assert.ok(names.length >= 3 && names.includes('Canal Gap') && names.includes('Pier Gap'), names.join())
+  assert.equal(run.gapCount, names.length)
+  assert.ok(run.course.gaps.length >= 9)
 })
 
 test('the course data is consistent', () => {
