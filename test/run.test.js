@@ -105,9 +105,11 @@ test('every VHS is reachable and each emits one pickup per run', () => {
       if (type === 'tape') collected.push(value)
     })
     if (run.vert) {
-      for (let f = 0; f < 70; f++) {
-        if (run.playerAir && run.trickTime <= .015 && run.combo.length < 3) {
-          run.action(['spin', 'grab', 'flip'][run.combo.length])
+      for (let f = 0; f < 300 && !collected.length; f++) {
+        // Pump near the top of each wall to build enough air for three tricks.
+        if (!run.playerAir && run.tilt > 1 && !run.pump) run.action('jump')
+        if (run.playerAir && run.trickTime <= .015 && run.airTricks.length < 3) {
+          run.action(['spin', 'grab', 'flip'][run.airTricks.length])
         }
         step(run, .1, push)
       }

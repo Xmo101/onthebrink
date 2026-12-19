@@ -264,7 +264,7 @@ export class World {
     pivot.rotation.set(r.rotation === 'flip' ? spin : 0, r.rotation === 'spin' ? spin : 0,0)
     this.player.pose({time:this.timer,phase,speed,steer,air:this.air,
       trick:r.pose,grind:this.grind,manual:Number(!!r.manual),style:r.style,hit:clamp(hit * 1.9),stumble:clamp(sin(PI*hit/.95)*1.35),
-      crouch:Math.max(r.impact*.85,r.pump > 0 ? 1 : r.boost > 0 ? .6 : 0)})
+      crouch:Math.max(r.impact*.85,r.crouch ?? (r.pump > 0 ? 1 : r.boost > 0 ? .6 : 0))})
     this.trails(r,dt,heading)
     const height = r.vert ? y - 4.5 : y
     shadow.visible = !r.playerAir && !r.grind

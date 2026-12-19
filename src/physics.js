@@ -26,6 +26,11 @@ export const physics = {
   fall: .6,              // lean that ends a grind, rad
   slam: 13,              // landing speed that no legs absorb, m/s
   wobble: 27,            // upright above this speed starts a speed wobble
+  // The halfpipe.
+  pipePower: 380,        // steady stride across the flat of the pipe, W
+  legLimit: 3.4,         // load in g that stops the legs extending
+  reflexPump: .55,       // how far the rider stays crouched without a timed pump
+  crouched: .5, standing: 1, // height of the body above the skates, m
 }
 
 // Acceleration along the direction of travel for a rider on a surface.

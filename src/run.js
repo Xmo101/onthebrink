@@ -4,6 +4,7 @@ import { initPark, parkStep } from './park.js'
 import { initHill, hillStep } from './hill.js'
 import { sundown, campus } from './hill-layout.js'
 import { clamp, approach, gravity, balanceTime } from './motion.js'
+import { physics } from './physics.js'
 export { clamp } from './motion.js'
 
 const radius = 4.5, flat = 6, lip = flat + Math.PI * radius / 2
@@ -63,6 +64,16 @@ export class Run {
     this.lastLanding = -10
     this.chain = this.repeat = 0
     this.previous = ''
+    if (this.vert) {
+      // The halfpipe runs on the force model. A run starts by dropping in.
+      this.gravity = physics.gravity
+      this.crouch = this.load = 1
+      this.s = -lip
+      const start = pipe(this.s)
+      this.d = start.d
+      this.y = start.y
+      this.tilt = start.tilt
+    }
     if (this.park) initPark(this)
     if (this.hill) initHill(this, downhill)
   }
@@ -385,36 +396,69 @@ export class Run {
   }
 
   vertStep(dt, keys) {
+    const p = physics, g = p.gravity
     this.x = clamp(this.x + this.steer * 5 * dt, -8, 8)
     if (this.playerAir) {
       this.flight += dt
       const t = clamp(this.flight / this.duration)
-      this.y = radius + this.vy * this.flight - .5 * gravity * this.flight ** 2
+      this.y = radius + this.vy * this.flight - .5 * g * this.flight ** 2
       this.tilt = (1 - 2 * t) ** 3 * Math.PI / 2
       this.d = this.direction * (flat + radius + Math.sin(t * Math.PI) * .5)
+      this.crouch = approach(this.crouch, 1, 6, dt)
       if (t >= 1) {
+        // Gravity returns the launch speed, so the landing carries it back in.
+        // The pop off the lip is absorbed by the legs.
         this.direction *= -1
-        this.speed = this.vy
+        this.speed = this.vy - this.pop
         this.d = -this.direction * (flat + radius)
         this.y = radius
         this.land()
       }
       return
     }
-    if (Math.abs(this.s) <= flat) {
-      const target = keys.has('brake') ? 14.1 : keys.has('push') ? 16.8 : 15.5
-      this.speed = approach(this.speed, target, 4.6, dt)
+    const onFlat = Math.abs(this.s) <= flat
+    const v = this.speed
+    // The transition presses the rider into the ramp with their weight plus
+    // the centripetal load.
+    this.load = Math.max(0, Math.cos(this.tilt) + (onFlat ? 0 : v * v / (radius * g)))
+
+    // Pumping: straightening the legs on the curve moves the body toward the
+    // centre of the arc, and angular momentum turns that into speed. On the
+    // flat it does nothing, so that is where the rider crouches again.
+    const height = c => p.standing - (p.standing - p.crouched) * c
+    const before = height(this.crouch)
+    // Stalling short of the lip is the other free moment to crouch.
+    if (onFlat || v < 1.5) this.crouch = Math.min(1, this.crouch + 3 * dt)
+    else {
+      const want = Math.min(this.crouch, this.pump > 0 ? 0 : p.reflexPump)
+      const strength = clamp(1 - (this.load - 1) / (p.legLimit - 1))
+      this.crouch = Math.max(want, this.crouch - 4 * strength * dt)
     }
-    this.speed -= gravity * Math.sin(this.tilt) * dt
+    if (!onFlat) this.speed *= (radius - before) / (radius - height(this.crouch))
+
+    // The rider strides across the flat. Everything else is gravity and loss.
+    const braking = keys.has('brake')
+    const power = onFlat && !braking ? p.pipePower * (keys.has('push') ? 1.4 : 1) : 0
+    this.speed += dt * (-g * Math.sin(this.tilt) + (power ? Math.min(p.pushForce, power / Math.max(v, .5)) / p.mass : 0))
+    const loss = p.rolling * g * this.load + .5 * p.air * .5 * v * v / p.mass + (onFlat && braking ? p.brake * g : 0)
+    if (this.speed > 0) this.speed = Math.max(0, this.speed - loss * dt)
+    if (this.speed < 0 && !onFlat) {
+      // Not enough speed for the lip: roll back down the wall.
+      this.direction *= -1
+      this.speed = -this.speed
+    }
+    this.speed = Math.max(0, this.speed)
     this.s = clamp(this.s + this.direction * this.speed * dt, -lip, lip)
     const surface = pipe(this.s)
     this.d = surface.d
     this.y = surface.y
     this.tilt = this.direction * surface.tilt
-    if (Math.abs(this.s) >= lip) {
+    if (Math.abs(this.s) >= lip && this.direction * this.s > 0) {
+      const up = Math.max(.6, this.speed)
       this.flight = 0
-      this.takeoff(clamp(this.speed, 7, 12.25))
-      this.duration = 2 * this.vy / gravity
+      this.takeoff(up)
+      this.pop = this.vy - up
+      this.duration = 2 * this.vy / g
     }
   }
 }
