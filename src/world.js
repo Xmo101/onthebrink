@@ -140,7 +140,7 @@ export class World {
       buildParkSurfaces(scene)
       this.paws = createPaws(scene,run)
     } else if (run.hill) {
-      this.animate = buildHill(scene)
+      this.animate = buildHill(scene,run.course)
     } else {
       this.animate = builders[run.index](scene,run.stage.length)
       if (!run.vert) this.props = addProps(scene,run)
@@ -280,9 +280,9 @@ export class World {
       o.shadow.visible = visible && !a.playerAir && !a.grind
       if (!visible) continue
       const bend = this.bend ? clamp(ahead,0,60)**2 : 0
-      const px = a.x + .004*sin(d/46)*bend, py = a.y - .0012*bend
+      const px = a.x + .004*sin(d/46)*bend, py = a.y - .0012*bend + (r.hill ? r.course.baseAt(a.d) : 0)
       o.mount.position.set(px,py,-a.d)
-      o.mount.rotation.set(a.onRamp ? .25 : 0,-.27*(a.steer || 0),0,'YXZ')
+      o.mount.rotation.set(r.hill ? -Math.atan(r.grade) : a.onRamp ? .25 : 0,-.27*(a.steer || 0),0,'YXZ')
       o.shadow.position.set(px,py+.025,-a.d)
       o.shadow.scale.setScalar(.72)
       o.pose({ time, speed:a.speed, phase:a.phase, air:Number(!!a.playerAir),

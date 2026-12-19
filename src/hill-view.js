@@ -1,16 +1,30 @@
 import * as THREE from 'three'
-import { hill, halfWidth, pads, rails, pits, baseAt, gradeAt } from './hill-layout.js'
+import { halfWidth } from './hill-layout.js'
 
-// Draws Sundown Grade from the same pads and rails the simulation rides.
+// Draws a downhill course from the same pads and rails the simulation rides.
 // Light is baked into the vertex colours like the other locations.
-const pastel = ['#f2c7a0', '#f6dfb4', '#e9a98f', '#bcd3c2', '#f0b8a6', '#d9c7e0']
 const paint = ['#d9534a', '#3f7f9c', '#f1c453', '#e8e2d6', '#5e4b7a', '#4f9a7b']
 const sun = new THREE.Vector3(-45, 30, -42).normalize()
-const breaks = [0, 60, 330, 420, 760, 830, 1150, 1400]
+// Each theme dresses the same shapes differently.
+const themes = {
+  beach: {
+    sky: '#f4a27e', fog: '#e7a488', road: ['#5c5266', '#6f6377'], verge: ['#b97c62', '#c98a68'],
+    walls: ['#f2c7a0', '#f6dfb4', '#e9a98f', '#bcd3c2', '#f0b8a6', '#d9c7e0'], roof: '#b4573f',
+    divider: '#8e4a4f', finish: '#ff5c3a', water: ['#5aa7b5', '#6fb9c4'], apron: '#c9a27a', beyond: '#e08f7c',
+  },
+  school: {
+    sky: '#f6b48a', fog: '#eab592', road: ['#77707f', '#8b8492'], verge: ['#7f9a5d', '#93ad68'],
+    walls: ['#c96f55', '#e7d3b6', '#b85f4c', '#ecdcc0', '#c97a5c', '#d8c3a4'], roof: '#6f5a66',
+    divider: '#2f7f86', finish: '#2f6fb0', water: ['#3f9fc4', '#5fb8d6'], apron: '#c9a676', beyond: '#8fae6a',
+  },
+}
 
-export function buildHill(scene) {
-  scene.background = new THREE.Color('#f4a27e')
-  scene.fog = new THREE.FogExp2('#e7a488', .0062)
+export function buildHill(scene, course) {
+  const { pads, rails, pits, baseAt, gradeAt, breaks } = course
+  const hill = course.stage, theme = themes[hill.theme] || themes.beach
+  const pastel = theme.walls
+  scene.background = new THREE.Color(theme.sky)
+  scene.fog = new THREE.FogExp2(theme.fog, .0062)
   let seed = 1998
   const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
   const position = [], color = []
@@ -41,14 +55,14 @@ export function buildHill(scene) {
   }
 
   // The road, the hillside either side of it and the houses that line it.
-  solid(-halfWidth, halfWidth, -40, hill.length + 60, -3, 0, '#5c5266', '#6f6377')
+  solid(-halfWidth, halfWidth, -40, hill.length + 60, -3, 0, ...theme.road)
   for (const side of [-1, 1]) {
-    solid(side < 0 ? -260 : halfWidth + 13, side < 0 ? -halfWidth - 13 : 260, -40, hill.length + 60, -3, .4, '#b97c62', '#c98a68')
+    solid(side < 0 ? -260 : halfWidth + 13, side < 0 ? -halfWidth - 13 : 260, -40, hill.length + 60, -3, .4, ...theme.verge)
     solid(side * halfWidth - .2, side * halfWidth + .2, -40, hill.length + 60, 0, .02, '#f3e3c8')
     for (let d = -30; d < hill.length + 40;) {
       const length = 11 + random() * 7, height = 4.5 + random() * 5
       const x0 = side < 0 ? -halfWidth - 12 : halfWidth, shade = pastel[Math.floor(random() * 6)]
-      piece(x0, x0 + 12, d, d + length, -2, height, shade, '#b4573f')
+      piece(x0, x0 + 12, d, d + length, -2, height, shade, theme.roof)
       const face = side < 0 ? x0 + 12 : x0
       for (let w = d + 2; w < d + length - 2; w += 3.6) {
         piece(face - .06, face + .06, w, w + 1.5, 1.6, 2.9, '#ffe7a6')
@@ -61,16 +75,16 @@ export function buildHill(scene) {
     if (!pads.some(p => p.x0 < .2 && p.x1 > -.2 && p.d0 < d + 3 && p.d1 > d)) piece(-.1, .1, d, d + 3, 0, .02, '#f3e3c8')
   }
   for (const p of pits) {
-    solid(p.x0, p.x1, p.d0, p.d1, -p.depth - 1, -p.depth, '#5aa7b5', '#6fb9c4')
+    solid(p.x0, p.x1, p.d0, p.d1, -p.depth - 1, -p.depth, ...theme.water)
     piece(p.x0, p.x1, p.d0 - .4, p.d0, -p.depth, .25, '#cdb6a6')
     piece(p.x0, p.x1, p.d1, p.d1 + .4, -p.depth, .25, '#cdb6a6')
   }
   // Start and finish arches, and the pier past the line.
-  for (const [d, hex] of [[1, '#ffca08'], [hill.length, '#ff5c3a']]) {
+  for (const [d, hex] of [[1, '#ffca08'], [hill.length, theme.finish]]) {
     for (const x of [-halfWidth + 1, halfWidth - 1.6]) piece(x, x + .6, d, d + .6, 0, 7, '#2f2540')
     piece(-halfWidth + 1, halfWidth - 1, d, d + .6, 5.6, 7, hex)
   }
-  solid(-halfWidth, halfWidth, hill.length, hill.length + 60, 0, .03, '#c9a27a')
+  solid(-halfWidth, halfWidth, hill.length, hill.length + 60, 0, .03, theme.apron)
 
   for (const p of pads) {
     const { x0, x1, d0, d1, top } = p
@@ -80,7 +94,7 @@ export function buildHill(scene) {
     switch (p.kind) {
       case 'ramp': case 'lander': solid(x0, x1, d0, d1, 0, slope, '#a8703f', '#d79a5e'); break
       case 'bank': solid(x0, x1, d0, d1, 0, slope, '#bfa797', '#d6bfb0'); break
-      case 'roof': solid(x0, x1, d0, d1, 0, top, pastel[Math.floor(d0 / 7) % 6], '#b96a52'); break
+      case 'roof': solid(x0, x1, d0, d1, 0, top, pastel[Math.floor(d0 / 7) % 6], theme.roof); break
       case 'bridge': solid(x0, x1, d0, d1, -.4, top, '#8a5a44', '#c9a27a'); break
       case 'ledge': case 'planter':
         solid(x0, x1, d0, d1, 0, top, '#cdb6a6', p.kind === 'planter' ? '#7fa565' : '#d8c5b8')
@@ -93,16 +107,37 @@ export function buildHill(scene) {
         for (const x of [x0, x1 - .25]) for (const d of [d0 + .4, d1 - 1.1]) piece(x, x + .25, d, d + .7, 0, .62, '#231c2c')
         break
       }
+      case 'table':
+        // A lunch table: a top on a pedestal with a bench either side.
+        piece(x0 + .2, x1 - .2, d0, d1, top - .08, top, '#e9dcc8')
+        piece(x0 + .8, x1 - .8, d0 + .9, d1 - .9, 0, top - .08, '#6b6475')
+        for (const x of [x0, x1 - .35]) piece(x, x + .35, d0 + .1, d1 - .1, .4, .48, '#c2553f')
+        break
+      case 'bus':
+        piece(x0, x1, d0, d1, .5, top, '#f2b632', '#f7c95a')
+        for (const x of [x0 - .03, x1 - .03]) {
+          piece(x, x + .06, d0 + .6, d1 - .6, 1.5, 2.3, '#3b3550')
+          piece(x, x + .06, d0, d1, 1.05, 1.2, '#231c2c')
+        }
+        for (const x of [x0, x1 - .3]) for (const d of [d0 + 1.2, d1 - 2]) piece(x, x + .3, d, d + .9, 0, .9, '#231c2c')
+        break
       case 'truck':
         piece(x0, x1, d0, d1, .5, top, '#eee6da', '#f8f2e8')
         piece(x0 + .2, x1 - .2, d1, d1 + 2, .5, 2, '#d9534a')
         for (const x of [x0, x1 - .3]) for (const d of [d0 + 1, d1 - 1.6]) piece(x, x + .3, d, d + .9, 0, .9, '#231c2c')
         break
       case 'wall':
+        if (hill.theme === 'school') {
+          // A divider is a covered row of lockers.
+          for (let d = d0; d < d1; d += 1.2) piece(x0, x1, d, Math.min(d1, d + 1.1), 0, 2.2, Math.floor(d / 1.2) % 2 ? '#2f7f86' : '#3a939a')
+          solid(x0 - .8, x1 + .8, d0, d1, 3, 3.3, '#e9dcc8', '#b85f4c')
+          for (let d = d0 + 1; d < d1; d += 8) piece(-.12 + (x0 + x1) / 2, .12 + (x0 + x1) / 2, d, d + .25, 2.2, 3, '#6b6475')
+          break
+        }
         // A divider is a terrace of narrow houses.
         for (let d = d0; d < d1; d += 16) {
           const end = Math.min(d1, d + 15.6), shade = pastel[Math.floor(d / 16) % 6]
-          piece(x0, x1, d, end, 0, 5.2 + (Math.floor(d / 16) % 3) * .9, shade, '#8e4a4f')
+          piece(x0, x1, d, end, 0, 5.2 + (Math.floor(d / 16) % 3) * .9, shade, theme.divider)
           for (const face of [x0, x1]) for (let w = d + 2; w < end - 2; w += 3.8) piece(face - .05, face + .05, w, w + 1.4, 1.5, 2.8, '#ffe7a6')
         }
         break
@@ -150,7 +185,7 @@ export function buildHill(scene) {
 
   // The sea and the low sun stay ahead of the rider all the way down.
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(1600, 900),
-    new THREE.MeshBasicMaterial({ color: '#e08f7c', fog: false }))
+    new THREE.MeshBasicMaterial({ color: theme.beyond, fog: false }))
   sea.rotation.x = -Math.PI / 2
   sea.position.set(0, baseAt(hill.length) - 4, -hill.length - 500)
   const disc = new THREE.Mesh(new THREE.CircleGeometry(26, 40), new THREE.MeshBasicMaterial({ color: '#fff0b8', fog: false }))

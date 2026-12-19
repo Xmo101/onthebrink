@@ -1,18 +1,20 @@
 import { approach, clamp } from './motion.js'
 import { physics, drive, turnRate } from './physics.js'
-import { hill, halfWidth, rails, surface, gradeAt, baseAt } from './hill-layout.js'
+import { halfWidth } from './hill-layout.js'
 
 const { abs, sin, cos, atan } = Math
 const curb = .45   // tallest edge the skates roll up without a jump
 
-export function initHill(r) {
+export function initHill(r, course) {
+  r.course = course
   r.d = 2
   r.speed = 4
   r.gravity = physics.gravity
   r.railLock = r.railT = r.lean = r.leanRate = r.wobble = 0
   r.through = null
-  r.base = baseAt(r.d)
-  r.grade = gradeAt(r.d)
+  r.base = course.baseAt(r.d)
+  r.grade = course.gradeAt(r.d)
+  r.sprint = {}
 }
 
 function crash(r, cause) {
@@ -28,7 +30,7 @@ function crash(r, cause) {
 
 function catchRail(r) {
   if (r.vy > 0 || r.speed < 5 || r.hit || r.railLock || r.onRamp) return
-  for (const f of rails) {
+  for (const f of r.course.rails) {
     const x = r.x - f.x0, d = r.d - f.d0
     const along = x * f.sin + d * f.cos, off = x * f.cos - d * f.sin
     if (along < 0 || along > f.length - 1 || abs(off) > 1.1) continue
@@ -51,6 +53,7 @@ function catchRail(r) {
 
 export function hillStep(r, dt, keys) {
   const p = physics, g = p.gravity
+  const { surface, gradeAt, baseAt } = r.course
   const braking = keys.has('brake')
   const pushing = keys.has('push') && !braking
   r.railLock = Math.max(0, r.railLock - dt)
@@ -98,13 +101,14 @@ export function hillStep(r, dt, keys) {
       r.angle = clamp(r.angle + rate * dt, -1.2, 1.2)
       if (!r.inputX) r.angle = approach(r.angle, 0, 1.2, dt)
       r.lean = approach(r.lean, Math.atan2(r.speed * rate, g), 10, dt)
-      const area = braking || r.hit > .36 ? p.upright : power ? p.stride : p.tuck
+      // Tucked in behind another skater there is less air to push.
+      const area = (braking || r.hit > .36 ? p.upright : power ? p.stride : p.tuck) * (1 - .3 * r.draft)
       r.speed = Math.max(0, r.speed + dt * drive(r.speed, {
         power, area, slope: rise - grade * dd0, strong: pushing || r.boost > 0 || r.rush > 0,
         braking: (braking ? p.brake : 0) + (sliding ? p.slide : 0),
       }))
       // Fast and upright, the skates start to hunt. A tuck calms it.
-      const over = Math.max(0, r.speed - p.wobble) / 3 * (area === p.tuck ? 0 : 1)
+      const over = Math.max(0, r.speed - p.wobble) / 3 * (power || braking ? 1 : 0)
       r.wobble = clamp(r.wobble + (over - .5) * 2 * dt, 0, 1)
       if (r.wobble >= 1) crash(r, { type: 'wobble' })
       else if (r.wobble) r.lean += .1 * r.wobble * sin(r.time * 25)
@@ -116,16 +120,21 @@ export function hillStep(r, dt, keys) {
     const dx = sin(r.angle), dd = cos(r.angle)
     const travel = r.speed * dt
     let nx = r.x + dx * travel, nd = r.d + dd * travel
+    if (abs(nx) > halfWidth) {
+      // The edge of the course is a wall to scrape along.
+      nx = clamp(nx, -halfWidth, halfWidth)
+      r.angle *= .8
+      if (!r.playerAir) r.speed *= 1 - .6 * dt
+    }
     let next = surface(nx, nd)
+    const o = r.through
+    if (o && (nx < o.x0 || nx > o.x1 || nd < o.d0 || nd > o.d1) && next.h - r.y <= curb) r.through = null
     if (r.through) {
-      // After a crash, stumble out of whatever was hit by its nearest side.
-      const o = r.through
-      if (r.x < o.x0 || r.x > o.x1 || r.d < o.d0 || r.d > o.d1) r.through = null
-      else {
-        const side = r.x - o.x0 < o.x1 - r.x ? o.x0 - .3 : o.x1 + .3
-        nx = clamp(r.x + Math.sign(side - r.x) * 12 * dt, -halfWidth, halfWidth)
-        next = { ...surface(nx, nd), h: r.y }
-      }
+      // After a crash, stumble out of whatever was hit by its nearest open side.
+      let side = r.x - o.x0 < o.x1 - r.x ? o.x0 - .3 : o.x1 + .3
+      if (abs(side) > halfWidth) side = side < 0 ? o.x1 + .3 : o.x0 - .3
+      nx = clamp(r.x + Math.sign(side - r.x) * 12 * dt, -halfWidth, halfWidth)
+      next = { ...surface(nx, nd), h: r.y }
     } else if (next.h - r.y > curb) {
       const beside = surface(r.x, nd)
       if (beside.h - r.y <= curb) {
@@ -146,7 +155,7 @@ export function hillStep(r, dt, keys) {
         // Head-on. On the ground the rider stumbles through. In the air
         // they stop dead and drop.
         if (r.hit <= 0) crash(r, next.pad || { type: 'wall' })
-        if (!r.playerAir) r.through = next.pad
+        if (!r.playerAir) r.through = next.pad || beside.pad
         else r.speed = 0
         nx = r.x
         nd = r.d
@@ -197,5 +206,62 @@ export function hillStep(r, dt, keys) {
   }
   r.buffer = Math.max(0, r.buffer - dt)
   r.base = baseAt(r.d)
-  if (r.d >= hill.length) r.finish ??= r.time
+  if (r.d >= r.stage.length) r.finish ??= r.time
+  if (r.rivals.length) moveRivals(r, dt)
+}
+
+// Speed a sprinting skater settles at on a grade, from the same force model.
+function sprintSpeed(r, grade) {
+  const key = Math.round(grade * 100)
+  if (r.sprint[key]) return r.sprint[key]
+  let v = 5
+  for (let i = 0; i < 4000; i++) v += .05 * drive(v, { power: physics.sprintPower, area: physics.stride, slope: -grade })
+  return r.sprint[key] = v
+}
+
+// The X-Bladz racers hold a line down the course and ride whatever is on it.
+function moveRivals(r, dt) {
+  const { surface, gradeAt, lines } = r.course, g = physics.gravity
+  r.drafting = false
+  for (const [i, o] of r.rivals.entries()) {
+    const lane = i + 1
+    let s = o.segment || 0
+    while (lines[s + 1] && o.d >= lines[s + 1][0]) s++
+    o.segment = s
+    const a = lines[s], b = lines[s + 1]
+    const t = b ? clamp((o.d - a[0]) / (b[0] - a[0])) : 0
+    const across = b ? b[lane] - a[lane] : 0
+    o.x = a[lane] + across * t * t * (3 - 2 * t)
+    o.steer = b ? across * 6 * t * (1 - t) / (b[0] - a[0]) * 2.3 : 0
+    // Each racer skates a little under a clean sprint, and eases off or
+    // digs in to keep the race close until the last stretch.
+    const lead = o.d - r.d, left = r.stage.length - o.d
+    const assist = clamp((left - 60) / 80) * clamp(-.1 * lead, -1.6, 1.6)
+    const pace = sprintSpeed(r, gradeAt(o.d)) * (i ? .775 : .79) + assist
+    o.speed = o.finish ? approach(o.speed, 0, 2, dt) : approach(o.speed, pace, 1.1, dt)
+    o.phase += dt * (5.8 + o.speed * .22)
+    const before = surface(o.x, o.d)
+    o.d += o.speed * dt
+    if (o.d >= r.stage.length) o.finish ??= r.time
+    const ground = surface(o.x, o.d)
+    if (o.playerAir) {
+      o.y += o.vy * dt - .5 * g * dt * dt
+      o.vy -= g * dt
+      if (o.y <= ground.h) { o.y = ground.h; o.playerAir = false }
+    } else if (o.y - ground.h > curb) {
+      o.playerAir = true
+      // They pump every kicker they ride.
+      o.vy = before.sd > 0 ? o.speed * before.sd + 3 : 0
+    } else o.y = ground.h
+    o.onRamp = !o.playerAir && ground.pad?.kind === 'ramp'
+    const gap = o.d - r.d
+    if (!o.finish && !r.hit && gap > 1.25 && gap < 12 && abs(o.x - r.x) < 1.65) r.drafting = true
+  }
+  // Carry the tow through the pass, and chime once per slipstream.
+  r.draft = r.hit ? 0 : clamp(r.draft + dt * (r.drafting ? 2.2 : -1.1))
+  if (r.draft === 1 && !r.draftCharged) {
+    r.draftCharged = true
+    r.emit('draft')
+  }
+  if (r.draft < .2) r.draftCharged = false
 }

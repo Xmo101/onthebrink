@@ -13,7 +13,8 @@ function step(run, keys = push, frames = 12) {
 
 test('tucking in builds speed once and carries it briefly into the pass', () => {
   const events = []
-  const run = new Run(1, false, name => events.push(name))
+  // The hallway race lives in Free Skate now. The story races down the campus hill.
+  const run = new Run(1, true, name => events.push(name))
   step(run, push, 240)
   assert.equal(run.drafting, true)
   assert.equal(run.draft, 1)
@@ -28,7 +29,7 @@ test('tucking in builds speed once and carries it briefly into the pass', () => 
 
 test('both skaters follow continuous lines over the actual obstacles', () => {
   for (const index of [1, 2]) {
-    const run = new Run(index)
+    const run = new Run(index, index === 1)
     const hazards = run.features.filter(hazard)
     assert.equal(run.rivals.length, 2)
     while (!run.done && run.time < 50) {
@@ -49,7 +50,7 @@ test('both skaters follow continuous lines over the actual obstacles', () => {
 
 test('steering through the gaps wins a close race and both canyon routes', () => {
   for (const [index, sponsored] of [[1, false], [2, false], [2, true]]) {
-    const run = new Run(index, false, undefined, sponsored)
+    const run = new Run(index, index === 1, undefined, sponsored)
     const hazards = run.features.filter(hazard)
     while (!run.done && run.time < 50) {
       // React every tenth of a second. Aim wide of a central obstacle,
@@ -74,7 +75,7 @@ test('hugging a wall or mashing jump ten times per second loses both races', () 
   for (const index of [1, 2]) {
     for (const keys of [left, right, push]) {
       const run = new Run(index, false, undefined, true)
-      while (!run.done && run.time < 50) {
+      while (!run.done && run.time < (run.hill ? 400 : 50)) {
         if (keys === push) run.action('jump')
         step(run, keys)
       }

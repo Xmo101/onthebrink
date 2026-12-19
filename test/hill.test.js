@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Run } from '../src/run.js'
 import { hill, halfWidth, pads, rails, surface, baseAt, gradeAt } from '../src/hill-layout.js'
-import { ride, street, rooftops } from './ride.js'
+import { ride, street, rooftops, quad } from './ride.js'
+import { campus } from '../src/hill-layout.js'
 
 test('a clean line down the main street makes the pier in time', () => {
   const events = {}
@@ -84,4 +85,43 @@ test('random skating stays on the hill and always reaches the pier', () => {
     }
     assert.equal(run.done, true)
   }
+})
+
+test('a clean line through the campus wins a close race to the gym', () => {
+  for (const tricks of [true, false]) {
+    const run = ride(new Run(1), quad, tricks)
+    assert.equal(run.won, true)
+    assert.equal(run.place, 1)
+    assert.equal(run.wipeouts, 0)
+    // Both racers are still in sight at the line.
+    assert.ok(run.rivals.every(o => run.stage.length - o.d < 60))
+  }
+})
+
+test('the racers hold clear lines and tucking in behind one is faster', () => {
+  const run = new Run(1)
+  const keys = new Set(['push'])
+  while (run.rivals.some(o => !o.finish) && run.time < 200) {
+    run.step(1 / 120, keys)
+    for (const o of run.rivals) {
+      const under = campus.surface(o.x, o.d)
+      // Nothing solid is ever above a racer's skates.
+      assert.ok(under.h - o.y < .5, 'racer inside ' + under.pad?.kind + ' at ' + o.d.toFixed(0))
+      assert.ok(!under.pit || o.y > -1, 'racer in the pool')
+    }
+  }
+  assert.ok(run.rivals.every(o => o.finish))
+  // Sit two skate lengths behind a racer on open ground, then alone.
+  const speed = behind => {
+    const r = new Run(1)
+    Object.assign(r, { x: -13.2, d: 302, speed: 16 })
+    Object.assign(r.rivals[0], { d: behind ? 307 : 600, speed: 16 })
+    r.rivals[1].d = 600
+    const events = []
+    r.emit = name => events.push(name)
+    for (let i = 0; i < 120 * 2.5; i++) r.step(1 / 120, keys)
+    return { speed: r.speed, towed: events.includes('draft') }
+  }
+  const tow = speed(true), alone = speed(false)
+  assert.ok(tow.towed && !alone.towed && tow.speed > alone.speed + .3)
 })

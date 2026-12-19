@@ -13,7 +13,7 @@ export const stages = [
     name: 'Pacific High', event: 'Hall Pass', kind: 'Hallway race', length: 540, prize: 100,
     story: 'They hung a NO SKATING sign right over the trophy case. Someone stuck an X-Bladz tryout flyer on it. The scouts want a race from the lockers to the gym. I’ve got until the next bell.',
     goal: 'Beat both X-Bladz racers to the gym.',
-    tip: 'Hold accelerate and tuck in behind a racer to draft. Use the extra speed to pass, then land tricks to stay ahead.',
+    tip: 'The campus runs downhill from the front steps to the gym. Tuck in behind a racer to draft, pick the rail lines through the quad and clear the pool by the boards or a kicker.',
     tape: 'Nunya', hint: 'Hit the ramp just left of center at 165 m.',
     note: 'Found in locker 98. The tape sleeve asks what business a skater has in a school hallway. Someone wrote “NUNYA” in permanent marker.',
   },

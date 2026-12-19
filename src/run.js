@@ -2,7 +2,7 @@ import { course, chapter, park } from './courses.js'
 import { moveRivals } from './race.js'
 import { initPark, parkStep } from './park.js'
 import { initHill, hillStep } from './hill.js'
-import { hill } from './hill-layout.js'
+import { sundown, campus } from './hill-layout.js'
 import { clamp, approach, gravity, balanceTime } from './motion.js'
 export { clamp } from './motion.js'
 
@@ -34,9 +34,11 @@ export class Run {
     this.park = index === 4
     // The downhill is its own time trial and the first chapter of the story.
     this.trial = index === 5
-    this.hill = this.trial || (index === 0 && !free)
-    this.stage = this.park ? park : this.trial ? hill : chapter(index, this.sponsored)
-    if (this.hill && !this.trial) this.stage = { ...this.stage, length: hill.length }
+    // The first two chapters of the story are downhills too.
+    this.hill = this.trial || (index < 2 && !free)
+    const downhill = index === 1 ? campus : sundown
+    this.stage = this.park ? park : this.trial ? sundown.stage : chapter(index, this.sponsored)
+    if (this.hill && !this.trial) this.stage = { ...this.stage, length: downhill.stage.length }
     this.free = free
     this.silver = free && silver
     this.vert = index === 3
@@ -62,7 +64,7 @@ export class Run {
     this.chain = this.repeat = 0
     this.previous = ''
     if (this.park) initPark(this)
-    if (this.hill) initHill(this)
+    if (this.hill) initHill(this, downhill)
   }
 
   get place() {

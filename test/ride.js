@@ -2,6 +2,7 @@
 // inputs, reacting twenty times a second.
 export const street = [[0, 0], [150, 0], [280, 3.5], [330, 0], [425, 5], [740, 5], [770, 10], [806, 9], [1000, 8], [1100, 10], [1150, 0]]
 export const rooftops = [[0, 0], [100, -12.5], [310, -11], [425, -9], [520, -9.5], [700, -10], [925, -15.5], [1010, -8], [1150, 0]]
+export const quad = [[0, 0], [140, -3], [200, 3], [236, 0], [334, 3.5], [420, 0], [505, 6], [575, 10], [628, 6], [690, 13], [760, 10], [830, 12], [1000, 6]]
 
 export function ride(run, line = street, tricks = true, watch) {
   const keys = new Set()

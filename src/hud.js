@@ -209,7 +209,7 @@ export class HUD {
       r.playerAir && !r.pending && r.score < 1200 ? 'Pull a trick!' :
       r.park && r.time < 8 && !r.playerAir && !r.grind ?
         (this.touch.matches ? 'Slide on the bolt to steer' : 'Follow the gold paws') :
-      r.hill && !r.trial && r.grinds < 2 && r.time > 5 && !r.grind && !r.playerAir ? 'Line up with a rail to grind!' :
+      r.hill && r.index === 0 && r.grinds < 2 && r.time > 5 && !r.grind && !r.playerAir ? 'Line up with a rail to grind!' :
       r.index === 1 && r.time > 2 && r.time < 4 && r.speed < 15 ? 'Hold accelerate!' : ''
     text(e['.callout'], (r.grind || !r.pending && r.time >= this.until) && countdown < -.45 ? hint : '')
     e['.callout'].classList.toggle('over-line', !!r.pending)

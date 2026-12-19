@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Run, pipe } from '../src/run.js'
 import { savings, stages } from '../src/courses.js'
-import { ride } from './ride.js'
+import { ride, street, quad } from './ride.js'
 
 const dt = 1 / 120
 const empty = new Set()
@@ -16,7 +16,7 @@ function step(run, seconds, keys = empty) {
 // tenth of a second so successful runs don't require frame-perfect jumps.
 function play(run) {
   // The first chapter is the downhill, which is steered along a line.
-  if (run.hill) return assert.equal(ride(run).done, true)
+  if (run.hill) return assert.equal(ride(run, run.index ? quad : street).done, true)
   while (!run.done && run.time < 90) {
     const danger = run.features.some(f =>
       ['gravel', 'hurdle'].includes(f.type) && Math.abs(run.x - f.x) <= f.width / 2 &&
@@ -167,7 +167,7 @@ test('a tap starts a trick, and a held link risks the unbanked points', () => {
   assert.equal(run.combo.length,0)
 
   // The flat section in the school is longer than a wheelie.
-  const school = new Run(1)
+  const school = new Run(1, true)
   school.action('flip')
   step(school, 3.25, new Set(['link','brake']))
   assert.ok(school.hit && !school.manual)

@@ -36,7 +36,7 @@ A trick button on flat ground starts a hop. Tap different tricks on a rail to sw
 | Chapter | Challenge | Prize |
 | --- | --- | --- |
 | Venice Beach | Skate the hill down to the pier in 90 seconds, grinding two rails and earning 5,000 points on the way | $100 |
-| Pacific High | Beat both X-Bladz racers through the halls | $100 |
+| Pacific High | Beat both X-Bladz racers down the hillside campus, from the front steps to the gym | $100 |
 | Canyon Road | With Pup ’n’ Suds, clear six gravel patches. With X-Bladz, finish within 28 seconds. | $200 |
 | Sunset Vert | Match four crew calls and earn 12,000 points in 45 seconds. Your last jump counts. | $400 |
 
