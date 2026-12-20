@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { Run } from '../src/run.js'
+import { parkHeight } from '../src/park.js'
 import { FollowCamera } from '../src/camera.js'
 
 function setup(r, aspect) {
@@ -54,4 +55,32 @@ test('field of view and camera springs are consistent across refresh rates and r
   const slow=glide(30), fast=glide(144)
   assert.ok(slow.pos.distanceTo(fast.pos)<.01)
   assert.ok(Math.abs(slow.fov-fast.fov)<.05)
+})
+
+test('the deck never blocks the camera during a corner re-entry', () => {
+  for (const aspect of [16/9,9/19]) for (const side of [-1,1]) {
+    const r = new Run(4,true)
+    Object.assign(r,{x:side*24.5,d:43.4,speed:14.7,angle:side*.29})
+    const {camera,draw} = setup(r,aspect)
+    const keys = new Set(['push'])
+    const point = new THREE.Vector3()
+    let tookOff = false, landed = false
+    draw(0)
+    for (let frame=0;frame<168;frame++) {
+      if (frame===81) keys.add(side>0 ? 'right' : 'left')
+      r.step(1/120,keys)
+      r.step(1/120,keys)
+      const p = draw(1/60)
+      if (r.wall) tookOff = true
+      if (!tookOff) continue
+      if (!r.playerAir) landed = true
+      assert.ok(Math.abs(p.x)<.8 && Math.abs(p.y)<.8 && p.z>0 && p.z<1)
+      for (let i=1;i<=48;i++) {
+        point.set(r.x,r.y+.8,-r.d).lerp(camera.position,i/48)
+        assert.ok(point.y>parkHeight(point.x,-point.z)+.15,
+          `deck occlusion at frame ${frame}, side ${side}, aspect ${aspect}`)
+      }
+    }
+    assert.ok(tookOff && landed)
+  }
 })

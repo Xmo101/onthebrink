@@ -92,9 +92,15 @@ export class FollowCamera {
     let cy = base + height + this.grade*dd*behind + this.lift*.78 + intro*1.28
     const aim = 2.45 + this.forward + intro*1.85
     const ty = base + .94 + jump*.38 + this.lift*.4 - this.grade*dd*aim + intro*.65 - this.pitch*.55
+    let overLip = 0
     if (r.park) {
       const deck = max(abs(cx)-halfWidth,abs(cd)-halfLength)
-      cy = max(cy, .75 + 3.06*smooth(deck,-4.5,.3))
+      // Start moving toward the coping before the rider drops below it.
+      // Raising a long boom after touchdown leaves the deck in the way.
+      overLip = smooth(deck,-1.8,1.4)*(1-smooth(y,2.7,6.5))
+      cx += overLip*(clamp(cx,-halfWidth-.4,halfWidth+.4)-cx)
+      cd += overLip*(clamp(cd,-halfLength-.4,halfLength+.4)-cd)
+      cy = max(cy, .75 + 3.06*smooth(deck,-4.5,.3) + (2.2+.5*max(0,y-1))*overLip)
       // Check the straight line from the skater's hips to the lens. A
       // ramp behind a stopped rider must not cover a low orbiting camera.
       let raise = 0
@@ -124,14 +130,14 @@ export class FollowCamera {
     }
     // A slide towards the wall during an existing side shot can still
     // shorten the boom. Ease upwards and tilt down as a last resort.
-    const near = r.park ? 0 : 1-smooth(Math.hypot(cx-x,cd-d),.7,3.3)
-    cy += 2.8*near
+    const near = r.park ? overLip*.85 : 1-smooth(Math.hypot(cx-x,cd-d),.7,3.3)
+    if (!r.park) cy += 2.8*near
     // Low-amplitude spring on the landing, with no steering lag in the rider.
     const kick = .094 * sin(r.impact*Math.PI)*smooth(r.impactSpeed || 0,1,11) + .09*(r.loadJump || 0)
     const aimSide = .11*side + .36*this.bank
     // At the railings on a narrow course the boom shortens sideways.
     // Keep looking through the rider even when orbiting against a wall.
-    const aimX = x + (x-cx+dd*side)*aim/behind + dd*aimSide
+    const aimX = x + (r.park ? dx : (x-cx+dd*side)/behind)*aim + dd*aimSide
     cam.position.set(cx + jitter,cy - kick + jitter,-cd)
     cam.lookAt(aimX+(x-aimX)*near,ty+(y+.75-ty)*near,-d+(-dd*aim+dx*aimSide)*(1-near))
     this.roll = follow(this.roll, this.bank*(r.park ? -.044 : -.028), 9)
