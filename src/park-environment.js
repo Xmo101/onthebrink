@@ -92,9 +92,34 @@ function atlas(draw, cutout = false) {
 
 function parkAtlas(c) {
   coastAtlas(c)
-  // Reserve half the beach tile for lighter, finer concrete on the deck.
+  // The deck and apartment facades share the unused half of the sand tile.
   c.fillStyle = '#ecc2a8d1'
-  c.fillRect(1024,1024,1024,1024)
+  c.fillRect(1024,1024,512,1024)
+  const rand = seed(135)
+  const paint = (color,x,y,w,h) => {
+    c.fillStyle = color
+    c.fillRect(x,y,w,h)
+  }
+  for (let row=0; row<8; row++) {
+    const y = 1024+row*128
+    const stucco = c.createLinearGradient(0,y,0,y+128)
+    stucco.addColorStop(0,'#391f39')
+    stucco.addColorStop(.42,'#ac918c')
+    stucco.addColorStop(1,'#f7c190')
+    paint(stucco,1536,y,512,128)
+    for (let col=0; col<5; col++) {
+      const x = 1544+101*col, lit = rand()>.72
+      const glass = c.createLinearGradient(x,y+12,x,y+85)
+      glass.addColorStop(0,lit?'#fff8ce':'#673f5b')
+      glass.addColorStop(1,lit?'#ff8c45':'#181932')
+      paint('#342037',x-4,y+5,93,91)
+      paint(glass,x,y+12,86,79)
+      paint('#523747',x+42,y+8,6,82)
+      if (rand()>.55) paint('#f9caba72',x,y+13,86,rand()*65)
+      paint('#edb196',x-6,y+96,96,6)
+      paint('#4e3342',x-6,y+102,96,8)
+    }
+  }
 }
 
 function beach(m, leaves, rand) {
@@ -121,34 +146,62 @@ function beach(m, leaves, rand) {
   }
 }
 
-function skyline(m, rand) {
-  // Even the farthest peaks and hotel silhouettes are in the static batch.
-  for (let layer=0; layer<2; layer++) {
-    const r = 154-layer*30
+function skyline(m, city) {
+  // The headlands recede into the marine haze. Offset their smaller ridges
+  // and vary the light on each facet to break up the long silhouette.
+  const rand = seed(6352)
+  for (let layer=0; layer<3; layer++) {
+    const r = 167-layer*27
     const point = i => {
-      const a = i*.032
-      const h = 16+9*Math.sin(a*6)+3*Math.cos(a*22)+rand()*5-layer*9
-      return [r*Math.cos(a), h*Math.min(1,(62-Math.abs(i))/8), r*Math.sin(a)]
+      const a = i*.008
+      const t = a+.14*layer
+      const ridge = 22+6.2*Math.sin(t*5)+3.8*Math.cos(t*11)
+        + 1.52*Math.sin(t*32) + .84*Math.cos(t*53) + rand()*1.34
+      const h = (ridge-6*layer)*Math.min(1,(267-Math.abs(i))/68)
+      return [r*Math.cos(a),h,r*Math.sin(a)]
     }
-    let p = point(-62)
-    for (let i=-61; i<=62; i++) {
+    const shadow = new THREE.Color(['#656383','#515268','#373349'][layer])
+    const warm = new THREE.Color(['#9b7387','#75566f','#66415a'][layer])
+    const tone = shadow.clone()
+    // Shift the feet of the ridges to give them diagonal, overlapping folds.
+    const base = ([x,,z]) => [x+7*z/r,-4,z-7*x/r]
+    let p = point(-267)
+    for (let i=-266; i<=267; i++) {
       const q = point(i)
-      m.face([p[0],-6,p[2]],[q[0],-6,q[2]],q,p,'#644665',layer ? '#765268' : '#86638a')
-      p=q
+      const slope = .45 + .32*Math.sin(i*.193+layer)+.11*Math.cos(i*.66)
+      const tint = tone.copy(shadow).lerp(warm,slope).getHex()
+      m.face(base(p),base(q),q,p,'#925e65',tint)
+      p = q
     }
   }
-  for (let i=0; i<44; i++) {
-    const a = -1.77+i*.081, r=79+rand()*24
-    const x=r*Math.cos(a), d=r*Math.sin(a), w=4+rand()*9, h=4+rand()**2*(x>0 ? 15 : 5)
-    m.box(x,h/2,d,w,h,8,'#583850','#a06057',rim)
-    m.box(x+1,h+.7,d,w*.5,1.4,5,metal,'#8f5659')
-    for (let j=2; j<h-1; j+=2.2) {
-      m.box(x,j,d,w+.09,.78,8.12,'#3d2941','#57334b')
-      // Apartments at sundown, with a handful of lit windows per floor.
-      const z = d - Math.sign(d)*4.09
-      for (let u=x-w/2+.4; u<x+w/2-1; u+=1.68) {
-        const light = Math.sin(u*91+j)> .77 ? '#eeaa70' : '#734053'
-        m.face([u,j-.4,z],[u+1.15,j-.4,z],[u+1.15,j+.4,z],[u,j+.4,z],light)
+
+  // Two building faces per lot, with relief on the roofs, elevator shafts
+  // and antennas. Window lights and blinds are baked into the deck atlas.
+  for (let i=0; i<46; i++) {
+    const a = -1.88+i*.083, r=76+rand()*23
+    const x=r*Math.cos(a), d=r*Math.sin(a), w=5+rand()*10, depth=4+rand()*7
+    const floors = 2+Math.floor(rand()**2*(x>0 ? 6 : 2))
+    const h = 2.65*floors
+    const sx = x<0 ? -1 : 1, sd = d<0 ? -1 : 1
+    const edge = x-sx*w*.5, front = d-sd*depth*.5
+    const back = d+sd*depth*.5, far = x+sx*w*.5
+    const tile = [1538,1026,Math.min(Math.round(w/2.6)*101,508),128*floors-4]
+    const walls = ['#e99478','#bec6ce','#e3b099','#fbc78c','#b57b7d'][i%5]
+    city.mapped([edge,-.4,front],[far,-.4,front],[far,h,front],[edge,h,front],
+      tile,'#71647b',sd>0?'#8f89ac':'#efae91')
+    city.mapped([edge,-.4,front],[edge,-.4,back],[edge,h,back],[edge,h,front],
+      tile,'#82586b',sx>0?walls:'#9088a7')
+    m.box(x,h+.09,d,w+.32,.18,depth+.32,'#845366','#d89675',rim)
+    m.box(x+.3,h+.87,d,w*.48,1.58,depth*.51,'#4a3547','#936062',rim)
+    if (i%3===0) {
+      m.box(x-.4,h+1.52,d,2.36,2.74,2.91,'#594458','#bb7361',rim)
+      m.pole([x,h,d],[x,h+5.35,d],.095,'#e7aa8e','#443442')
+      m.box(x,h+4.72,d,1.8,.11,.1,'#644858')
+      m.box(x,h+5.35,d,.22,.22,.22,'#ff6436')
+    }
+    if (i%4===2) {
+      for (let j=1; j<floors; j++) {
+        m.box(x,j*2.65,d,w+.26,.19,depth+.28,metal,'#b46d61',rim)
       }
     }
   }
@@ -162,7 +215,7 @@ function deck(m, leaves, signs, rand) {
     for (const [l,r] of [[-39,-36],[36,54]]) {
       m.face([l,0,lip],[r,0,lip],[r,0,s*55],[l,0,s*55],'#cc8462','#ab7060')
     }
-    const tile = [1036,1036,1000,1000], warm = '#ecd1cb', shade = '#b8a2af'
+    const tile = [1036,1036,488,1000], warm = '#ecd1cb', shade = '#b8a2af'
     for (let i=-halfLength; i<halfLength; i+=4) {
       leaves.mapped([edge,0,i],[edge,0,i+4],[39*s,0,i+4],[39*s,0,i],tile,warm,shade)
       m.face([halfWidth*s,.003,i],[39*s,.003,i],[39*s,.003,i+.025],[halfWidth*s,.003,i+.025],'#855251')
@@ -237,7 +290,10 @@ function tent(m, signs, x, color, sponsor) {
     m.triangle([u,3,55],[u,3,61],apex,ink,color)
   }
   m.triangle([x-4,3,61],[x+4,3,61],apex,ink,color)
-  m.triangle([x-4,3,55],[x+4,3,55],apex,color,rim)
+  for (let k=0; k<8; k++) {
+    const u = x-4+k
+    m.triangle([u,3,55],[u+1,3,55],apex,k%2 ? color : '#faa55e',rim)
+  }
   m.box(x,2.8,55,8.41,.4,.07,color,ink)
   m.box(x,2.62,55,8.44,.07,.09,rim,ink)
   for (let j=0; j<7; j++) {
@@ -245,7 +301,69 @@ function tent(m, signs, x, color, sponsor) {
     m.triangle([u,2.6,54.99],[u+1.2,2.6,54.99],[u+.6,2.44,54.99],color,ink)
   }
   m.box(x,.61,56,6.9,1.22,1.4,ink,metal,rim)
+  for (const s of [-1,1]) {
+    m.box(x+s*2.73,1.51,56,.95,.59,.61,color,metal)
+    m.box(x+s*2.73,1.81,56,1.02,.17,.67,cream,rim)
+    m.box(x+s*2.73,1.58,55.68,.39,.07,.05,cream)
+  }
+  for (let j=0; j<6; j++) {
+    const u = x+j*.26-.67
+    m.pole([u,1.22,55.67],[u,1.52,55.67],.08,j%2 ? cream : color,metal)
+    m.pole([u,1.52,55.67],[u,1.57,55.67],.052,'#ed6850',ink)
+  }
   signs.mapped([x-2.15,.09,55.27],[x+2.15,.09,55.27],[x+2.15,1.18,55.27],[x-2.15,1.18,55.27],banner(sponsor))
+}
+
+// The contest announcer's platform, tucked under the banner between the
+// two lighting towers. All the amplifier detail goes in the static batch.
+function stage(m, signs, theme) {
+  const dark = '#171628', steel = '#756366'
+  const cone = (x,y,r,d) => {
+    const point = j => [x+r*Math.cos(j*Math.PI/6),y+r*Math.sin(j*Math.PI/6),d]
+    for (let j=0;j<12;j++) {
+      m.triangle(point(j),point(j+1),[x,y,d+.035],j>=6 ? steel : '#2f2639',dark)
+    }
+  }
+  m.box(0,.26,56,15.5,.52,4.1,dark,metal,steel)
+  m.box(0,.53,56,15.56,.06,4.11,rim,metal,steel)
+  for (const s of [-1,1]) {
+    const x = s*6.25
+    for (const y of [1.18,2.48]) {
+      m.box(x,y,54.95,1.72,1.26,1.06,'#35273b',dark,steel)
+      m.box(x,y,54.41,1.62,1.16,.05,dark,steel)
+      cone(x,y,.54,54.33)
+      cone(x,y,.20,54.29)
+      m.box(x+.65*s,y-.49,54.32,.19,.072,.06,'#f8be74')
+    }
+    m.box(s*3.7,1.085,55.5,1.15,1.04,1.24,'#3c394e',dark,'#73616b')
+    for (let j=0; j<6; j++) {
+      m.box(s*3.7,.7+j*.147,54.86,1,.084,.08,dark,metal)
+      m.box(s*3.99,.7+j*.147,54.81,.13,.045,.05,j<4 ? '#70d9b8' : '#feb056')
+    }
+  }
+  m.box(0,1.14,55.42,5.21,1.16,1.31,dark,metal,'#776479')
+  signs.mapped([-2.25,.61,54.74],[2.25,.61,54.74],[2.25,1.66,54.74],[-2.25,1.66,54.74],banner(theme+2))
+  for (const x of [-1.4,1.4]) {
+    m.box(x,1.79,55.39,.95,.13,.83,'#4d4259',dark,steel)
+    m.oval(x,1.86,55.39,.38,.38,dark,14)
+    m.oval(x,1.87,55.39,.11,.11,'#de6146')
+  }
+  // Two commentators overlooking the course.
+  for (const x of [-.78,.52]) {
+    const shirt = x < 0 ? '#9d354c' : '#1a696e'
+    const skin = x < 0 ? '#da865e' : '#a55644'
+    m.pole([x,1.48,55.9],[x,2.05,55.9],.21,shirt,dark,.27,7)
+    m.pole([x,2.02,55.88],[x,2.12,55.88],.24,shirt,dark,.097)
+    m.pole([x,2.12,55.82],[x,2.37,55.82],.112,skin,'#633448',.14,7)
+    m.pole([x,2.34,55.82],[x,2.49,55.82],.16,dark,metal,.12,8)
+    m.box(x,2.33,55.69,.24,.059,.074,dark)
+    for (const side of [-1,1]) {
+      const u = x+side*.25
+      m.pole([u,2.27,55.82],[x+side*.13,2.27,55.82],.093,metal,dark)
+      m.pole([u,2.045,55.87],[u,1.79,55.7],.093,shirt,dark,.083)
+      m.pole([u,1.79,55.7],[u,1.83,55.45],.063,skin,metal,.047)
+    }
+  }
 }
 
 // Build both ends in local coordinates so all lettering reads from the floor.
@@ -291,7 +409,12 @@ function endZone(group, materials, side, rand) {
       tent(m,signs,s*(16.1+i*10),i===theme ? '#c24242' : '#278b8c',(i+theme+2)%4)
     }
   }
+  stage(m,signs,theme)
   m.box(0,5.82,56,18,4.68,.37,ink,metal,rim)
+  for (let j=-8; j<=8; j+=2) {
+    m.box(j,8.25,55.76,.56,.25,.33,metal,ink,rim)
+    m.box(j,8.23,55.56,.43,.118,.11,cream)
+  }
   signs.mapped([-9,3.56,55.79],[9,3.56,55.79],[9,8.06,55.79],[-9,8.06,55.79],banner(theme))
   const spectators=crowdMesh.build(materials.base)
   spectators.rotation.y=Math.PI/2
@@ -306,13 +429,13 @@ export function buildParkEnvironment(scene) {
     leaves: atlas(parkAtlas,true), shops: atlas(shopAtlas), signs: atlas(branding)
   }
   scene.background = new THREE.Color('#f4a27e')
-  scene.fog = new THREE.FogExp2('#dfa286',.0081)
+  scene.fog = new THREE.FogExp2('#dc9b85',.0064)
   const group = new THREE.Group()
   group.position.y=radius
   const m = new Block(), leaves = new Block(), signs = new Block()
   deck(m,leaves,signs,rand)
   beach(m,leaves,rand)
-  skyline(m,rand)
+  skyline(m,leaves)
   group.add(m.build(materials.base),leaves.build(materials.leaves),signs.build(materials.signs))
   for (const side of [-1,1]) endZone(group,materials,side,rand)
 

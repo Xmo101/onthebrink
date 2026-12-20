@@ -90,9 +90,9 @@ function terrazzo(c, court) {
   const glow = c.createLinearGradient(0,0,n,0)
   glow.addColorStop(0,'#ffa06500')
   glow.addColorStop(.12,'#ffaf736e')
-  glow.addColorStop(.23,'#ffd996ce')
-  glow.addColorStop(.48,'#ffb972aa')
-  glow.addColorStop(.8,'#ffad7190')
+  glow.addColorStop(.23,'#ffd996c4')
+  glow.addColorStop(.48,'#ffb97291')
+  glow.addColorStop(.8,'#ffad717b')
   glow.addColorStop(1,'#f2805955')
   const period = court ? n/4 : n/2
   for (let y=-period; y<n+period; y+=period) {
@@ -499,9 +499,29 @@ function courtyard(b, side, d) {
   b.box(x, 0.38, d, 0.54, 0.76, 8, '#f2b46e')
   b.box(x, 0.78, d, 0.64, 0.14, 8, blue)
   b.box(x, 1.22, d, 0.16, 0.12, 8, navy)
-  for (let i = 1; i < 8; i++) b.box(x, 1, d - 4 + i, 0.08, 0.44, 0.08, blue)
+  b.side(6.66*side,.36,d,8,.7,'#be8762','white',.35)
+  b.side(6.61*side,.76,d,8,.035,'#ffcc82')
+  b.side(6.85*side,1.25,d,8,.028,'#ffe8a8')
+  for (let i = 1; i < 8; i++) {
+    b.box(x, 1, d - 4 + i, 0.08, 0.44, 0.08, blue)
+    b.side(6.65*side,.39,d-4+i,.021,.65,'#633941')
+  }
   b.box(15 * side, -0.25, d, 17, 0.42, 8, '#9d7055')
   b.box(8 * side, 0.56, d, 1.4, 1.08, 7.99, '#704c58')
+  // Sunlit leaves along the planters. Each blade tapers into shadow.
+  for (let i=0;i<26;i++) {
+    const z = d-3.8+i*.30
+    const high = Math.sin(13.4*i+d)*.18 + Math.cos(z*2)*.14
+    const x = side*(7.68+Math.sin(i*15.6)*.25)
+    for (let j=-1;j<2;j++) {
+      const top = 1.88+high-.24*Math.abs(j)
+      const mid = 1.04+(top-1.04)*.6
+      const u = side*j*.22, v = x-side*.19
+      b.quad([v,top,z+2*u],[v,mid,z+u-side*.17],[x,1,z],[v,mid,z+u+side*.17],
+        ['#57734b','#80813d','#64773d'][(i+j+1)%3],'white',1.55,.22)
+    }
+    if (i%3===0) b.front(x-side*.26,1.58+high,z-.14,.058,.061,'#fff6b8')
+  }
   b.box(16 * side, -0.02, d, 4.3, 0.02, 8, cream)
   palm(b, (side > 0 ? 11 : 12) * side, d + side * 1.45, 4.8 + Math.abs(d % 3))
   // Close off the far end of the yard before the next set of lockers.
@@ -551,6 +571,9 @@ function buildBay(atlas, material, lamps, start, wing, finish) {
       b.box(s * 6.66, 1.63, d, 0.78, 3.26, 0.68, court ? blue : navy)
       b.box(s * 6.66, 3.34, d, 0.82, 0.21, 0.69, gold)
       b.box(s * 6.66, 0.17, d, 0.8, 0.34, 0.72, '#493b50')
+      b.side(s*6.24,3.422,d,.69,.041,'#ffecab')
+      b.side(s*6.27,5.75,d-.251,.06,4.50,s<0?'#ffd695':'#ffdbad')
+      b.side(s*6.249,.31,d,.72,.034,blue)
       if (d % 16 === 0) {
         b.front(s * 6.55, 5.38, d - 0.36, 0.56, 1.82, 'white', 'flag')
       } else if (!court && d % 32 === 8) {
@@ -575,6 +598,66 @@ function buildBay(atlas, material, lamps, start, wing, finish) {
     }
   }
   return b.mesh(material)
+}
+
+// The upper half of the atlas is reserved for the two kinds of terrazzo.
+// Mirror the view ray into the hallway shell to find the nearest transom or
+// diffuser. A softened pattern stands in for the fixtures, so the reflection
+// follows a turn or jump without rendering the scene a second time.
+function hallFinish(shader) {
+  shader.vertexShader = 'varying vec3 hallPos;\n' + shader.vertexShader.replace(
+    '#include <begin_vertex>', '#include <begin_vertex>\n hallPos = position;')
+  shader.fragmentShader = `
+    varying vec3 hallPos;
+    float stripe(float v, float radius, float blur) {
+      return 1. - smoothstep(radius-blur, radius+blur, abs(v));
+    }
+    vec3 polish(vec3 base, bool outside, float blurred) {
+      vec3 ray = hallPos-cameraPosition;
+      ray.y = -ray.y;
+      float wall = (6.83-sign(ray.x)*hallPos.x)/max(.001,abs(ray.x));
+      float roof = 8.19/max(.001,ray.y);
+      vec3 hit = hallPos + ray*min(wall,roof);
+      // Compare the waxed surface to its coarser mip for small variations
+      // in the polish at grit, tile edges and worn spots.
+      float wear = clamp(base.r-blurred,-.12,.08);
+      hit.z += wear;
+      float lengthwise = mod(hit.z,8.)-4.;
+      float opening = stripe(lengthwise,3.62,.57);
+      float haze = smoothstep(10.,35.,abs(ray.z));
+      float fresnel = 1.-ray.y*inversesqrt(dot(ray,ray));
+      float gloss = (.17+.26*fresnel)*(1.-haze)*(.9+wear*2.);
+      vec3 image = vec3(.045,.044,.082);
+      if(outside) {
+        // Open sky broken by rafters in the breezeway.
+        float beam = stripe(mod(hit.z,2.)-1.,.62,.61);
+        float sky = smoothstep(1.2,2.8,hit.y);
+        image += vec3(.40,.41,.69)*sky*(.55+.45*opening)*(.84+.16*beam);
+      } else if (wall < roof) {
+        float panes = stripe(mod(lengthwise,1.84)-.92,.78,.31);
+        float windowLight = stripe(hit.y-5.68,1.24,.78)*opening;
+        vec3 sky = hit.x<0. ? vec3(2.1,1.1,.48) : vec3(.49,.56,.81);
+        image += sky*windowLight*(.62+.38*panes);
+        image += vec3(.055,.074,.10)*opening*stripe(hit.y-1.52,1.16,.57);
+      } else {
+        float light = stripe(abs(hit.x)-2.74,.43,.53)*stripe(lengthwise,2.6,.78);
+        image += vec3(1.48,1.10,.72)*light;
+        image += vec3(.14,.084,.077)*(1.-opening);
+      }
+      return mix(base,image,gloss*.71);
+    }
+  ` + shader.fragmentShader.replace('#include <color_fragment>', `
+    #include <color_fragment>
+    if (vMapUv.y>.5) {
+      diffuseColor.rgb = polish(diffuseColor.rgb,vMapUv.x>.5,texture2D(map,vMapUv,2.).r);
+    } else if (vMapUv.x<.0625 && vMapUv.y>.25) {
+      // A broad band of reflected sky rolls over the enamel locker fronts.
+      vec3 eye = normalize(cameraPosition-hallPos);
+      float streak = stripe(eye.z-.67,.075,.25);
+      diffuseColor.rgb *= 1.+.31*streak;
+      diffuseColor.rgb += vec3(.034,.041,.055)*streak;
+    }
+  `)
 }
 
 function sunset(scene, length) {
@@ -618,11 +701,25 @@ function sunset(scene, length) {
   halo.colorSpace = THREE.SRGBColorSpace
   const light = new Bay({uv:{white:[0,1,1,0]}})
   for(let d=-8;d<length+32;d+=8) {
-    if (!wings.findLast(wing=>d>=wing.start).court) light.side(-6.22,5.3,d+4,11,9,'white')
+    if (wings.findLast(wing=>d>=wing.start).court) continue
+    light.side(-6.22,5.3,d+4,11,9,'white')
+    // Slanted shafts share the existing halo texture and additive batch.
+    light.quad([-7,7.3,d+6],[-3,7.3,d+3],[5,-1,d-4],[1,-1,d-1],'#dfc5aa','white',.88,.15)
   }
-  scene.add(light.mesh(new THREE.MeshBasicMaterial({
-    map:halo,transparent:true,depthWrite:false,opacity:.39,blending:THREE.AdditiveBlending,fog:false,
-  })))
+  const rays = new THREE.MeshBasicMaterial({
+    map:halo,vertexColors:true,transparent:true,depthWrite:false,opacity:.39,
+    blending:THREE.AdditiveBlending,fog:false,
+  })
+  // Fade each shaft before the rider crosses it, and stop distant layers
+  // accumulating at the vanishing point.
+  rays.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying float depth;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>', '#include <project_vertex>\n depth = -mvPosition.z;')
+    shader.fragmentShader = 'varying float depth;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>', `diffuseColor.a *= smoothstep(2.,9.,depth)*(1.-smoothstep(12.,60.,depth));
+      #include <opaque_fragment>`)
+  }
+  scene.add(light.mesh(rays))
   return horizon
 }
 
@@ -632,6 +729,7 @@ export function buildSchool(scene, length) {
   const horizon = sunset(scene,length)
   const atlas = schoolAtlas()
   const material = new THREE.MeshBasicMaterial({ map: atlas.map, vertexColors: true })
+  material.onBeforeCompile = hallFinish
   const chunks = []
   const lamps = new Bay(atlas)
   for (let start = -32; start < length + 64; start += bay) {

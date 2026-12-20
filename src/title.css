@@ -31,7 +31,7 @@
   translate: -50% -50%;
   transform: rotate(-4deg);
   display: grid;
-  font: 400 calc(3.02 * var(--size))/1 var(--display);
+  font: 400 calc(2.66 * var(--size))/1 var(--display);
   animation: menu-in .36s ease-out;
 }
 .chapters button {
@@ -135,7 +135,7 @@
 }
 @media (max-aspect-ratio: 3/2) {
   .splash h1 { top: 9%; width: 50% }
-  .chapters { font-size: 3.5vw; top: 61% }
+  .chapters { font-size: 3.18vw; top: 63% }
   .cover::after { background: radial-gradient(ellipse 56% 82% at 0 69%, #022177dd, transparent) }
 }
 @media (9/10 < aspect-ratio <= 6/5) {
@@ -168,13 +168,13 @@
   .cover::after { background: linear-gradient(transparent 46%, #143caf22 56%, #032374c9 99%) }
   .splash { --center: 50% }
   .splash h1 { left: 51%; top: 47%; width: min(92vw, 44dvh) }
-  .chapters { top: 81%; font-size: min(7.6vw, 4dvh) }
+  .chapters { top: 81%; font-size: min(7.5vw, 3.74dvh) }
   #game[data-view="home"] #utility { right: auto; left: max(3%, env(safe-area-inset-left)); top: max(2%, env(safe-area-inset-top)) }
 }
 @media (pointer: coarse), (max-aspect-ratio: 9/10), (max-height: 510px) {
   .keytips { display: none }
 }
 @media (max-height: 510px) and (orientation: landscape) {
-  .chapters { font-size: clamp(16px, min(3.62vw,5.9dvh),30px); top: 68% }
+  .chapters { font-size: clamp(16px, min(3.62vw,5.55dvh),30px); top: 68% }
   .splash h1 { width: min(51%,82dvh); top: 3% }
 }

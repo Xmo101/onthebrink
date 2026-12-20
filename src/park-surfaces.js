@@ -67,6 +67,57 @@ function arrow(c, x, y, size, color) {
     x, y+size*.26, x-size, end+size*.26)
 }
 
+// One sky reflection model for static park geometry. Use the existing
+// light map for surface roughness, keeping the floor at two texture reads.
+function finish(options, surface) {
+  const material = new THREE.MeshBasicMaterial(options)
+  material.defines = { [surface]: 1 }
+  material.onBeforeCompile = shader => {
+    const varying = 'varying vec3 parkPosition;\n'
+    const polished = surface === 'STEEL'
+    const normal = polished ? 'varying vec3 steelNormal;\n' : ''
+    shader.vertexShader = normal + varying + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nparkPosition = position;' + (polished ? 'steelNormal = normal;' : ''))
+    shader.fragmentShader = normal + varying + shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`
+      vec3 eye = normalize(cameraPosition - parkPosition);
+      #ifdef STEEL
+        vec3 n = normalize(steelNormal);
+      #elif defined(CONCRETE)
+        vec3 n = vec3(0., 1., 0.);
+        float polish = clamp((lightMapTexel.r - .35) * 3.7, .03, 1.5);
+      #else
+        vec3 n = normalize(cross(dFdx(parkPosition), dFdy(parkPosition)));
+        float polish = .65;
+      #endif
+      vec3 ray = reflect(-eye, n);
+      float sunset = max(dot(ray, vec3(-.697, .169, -.697)), 0.);
+      float edge = 1. - min(abs(dot(eye, n)), 1.);
+      #ifdef STEEL
+        float sky = smoothstep(-.09, .28, ray.y);
+        vec3 surroundings = mix(vec3(.07,.04,.055), vec3(.31,.35,.43), sky);
+        // Broaden the reflected horizon as it shrinks below one pixel.
+        float width = .18 + .65 * min(fwidth(ray.y), 1.);
+        float band = (1. - smoothstep(0., width, abs(ray.y-.095))) * .18 / width;
+        outgoingLight *= .32;
+        outgoingLight += surroundings * (.37 + .46 * edge);
+        outgoingLight += vec3(1.,.54,.23) * (.86 * band + 1.75 * pow(sunset, 11.));
+        // Long, brushed streaks that fade to the average tone in the distance.
+        float y = parkPosition.y * 154.;
+        float wear = 1. - smoothstep(.1,1.,fwidth(y));
+        float nick = sin(y*5. + sin(y*11. + dot(parkPosition.xz, vec2(3.3,2.71))));
+        outgoingLight *= 1. + wear * nick * .19;
+      #else
+        // Broad, warm lobe and a tighter reflection broken up by pitting.
+        float bounce = pow(sunset, 14.)*.31 + pow(sunset, 69.)*.77;
+        outgoingLight += vec3(.068,.093,.165) * edge * edge * polish;
+        outgoingLight += vec3(1.,.56,.24) * bounce * polish * polish;
+      #endif
+      #include <opaque_fragment>
+    `)
+  }
+  return material
+}
+
 // Share expansion joints, wheel marks and hairline cracks across the flat.
 // This tile repeats independently of the painted lines and baked shadows.
 function slab(c) {
@@ -75,9 +126,9 @@ function slab(c) {
   c.fillRect(0, 0, 768, 768)
   for (let y=0; y<768; y+=256) {
     for (let x=0; x<768; x+=256) {
-      c.fillStyle = rand() < .5 ? '#14121f0d' : '#ffffff19'
+      c.fillStyle = rand() < .5 ? '#14121f0f' : '#ffffff26'
       c.fillRect(x, y, 256, 256)
-      for (const [offset, color] of [[1, '#ffffff'], [0, '#858585']]) {
+      for (const [offset, color] of [[1, '#f8f2e6'], [0, '#6c605a']]) {
         c.fillStyle = color
         c.fillRect(x+offset, y, 1, 256)
         c.fillRect(x, y+offset, 256, 1)
@@ -93,8 +144,19 @@ function slab(c) {
     }
   }
   for (let i=0; i<3800; i++) {
-    c.fillStyle = i%2 ? '#31232845' : '#ffffff86'
+    c.fillStyle = i%2 ? '#31232853' : '#ffffff86'
     c.fillRect(rand()*768, rand()*768, 1+rand()**4*4, 1+rand()**4*3)
+  }
+  for (let i=0; i<54; i++) {
+    // Trowel swirls and the traces of slides over them.
+    const u = rand()*768, v = rand()*768, a = rand()*6
+    for (let j=0; j<11; j++) {
+      c.beginPath()
+      c.arc(u,v,28+rand()*23,a+rand(),a+1+rand()*2)
+      c.lineWidth = .7+rand()
+      c.strokeStyle = j%2 ? '#63574e12' : '#fff8ed36'
+      c.stroke()
+    }
   }
   for (let i=0; i<98; i++) {
     const a = rand()*6
@@ -104,7 +166,7 @@ function slab(c) {
     c.strokeStyle = '#4037452e'
     c.stroke()
   }
-  weather(c.canvas, .69)
+  weather(c.canvas, 1.15)
 }
 
 function palmShade(c) {
@@ -112,8 +174,8 @@ function palmShade(c) {
   const cast = (x,d,h)=>{
     c.save()
     c.translate(x,-d)
-    const shade = '#291f454e'
-    const u = 1.6*h, v = 1.4*h
+    const shade = '#29254863'
+    const u = 1.18*h, v = .95*h
     poly(c,shade, 0,-.41,u,v-.27,u,v+.27,0,.41)
     c.translate(u,v)
     c.transform(1.2,.28,.4,1,0,0)
@@ -146,15 +208,16 @@ function palmShade(c) {
 function concrete(c,w,h) {
   c.setTransform(w/(2*east),0,0,h/(2*north),w/2,h/2)
   const light = c.createLinearGradient(-east,-15,east,15)
-  light.addColorStop(0, '#f4af78')
-  light.addColorStop(.45, '#b98878')
-  light.addColorStop(1, '#77566d')
+  light.addColorStop(0, '#e2bf8b')
+  light.addColorStop(.39, '#c39e80')
+  light.addColorStop(.77, '#a09189')
+  light.addColorStop(1, '#857786')
   c.fillStyle = light
   c.fillRect(-east,-north,2*east,2*north)
 
   // A sun-bleached circular mural beneath the long centre rail.
   c.save()
-  c.globalAlpha = .75
+  c.globalAlpha = .66
   c.rotate(-.17)
   for (const [r,fill] of [[9.5,ink],[9.25,ivory],[9,ink],[8.3,gold],[7.94,'#16646d']]) {
     disc(c, fill, 0, 0, r)
@@ -172,6 +235,12 @@ function concrete(c,w,h) {
   for (const sign of [1,-1]) {
     c.save()
     c.scale(sign,sign)
+    const shade = c.createLinearGradient(-east,0,-east+6,0)
+    shade.addColorStop(0, '#33234566')
+    shade.addColorStop(.4, '#3323452b')
+    shade.addColorStop(1, '#33234500')
+    c.fillStyle = shade
+    c.fillRect(-east,-north,6,2*north)
     c.fillStyle = '#e9b57c'
     c.fillRect(-east,-north,east*2,.16)
     c.fillRect(-east,-north,.16,north*2)
@@ -183,6 +252,7 @@ function concrete(c,w,h) {
     c.restore()
   }
 
+  const rand = seed(574)
   for (const f of parkRamps) {
     const l = f.length/2, b = f.base
     c.save()
@@ -191,12 +261,22 @@ function concrete(c,w,h) {
     for (const sign of [1,-1]) {
       c.save()
       c.scale(sign,sign)
-      for (let i=0; i<3; i++) arrow(c,0,l+.5+i*.76,1.1,'#ffedb8cd')
+      for (let i=0; i<3; i++) arrow(c,0,l+.5+i*.76,.99,'#ffedb8c0')
+      for (let i=0; i<172; i++) {
+        const x = (rand() - .5) * b*1.68
+        const y = l + rand()**2*3.8
+        const length = rand()**2*1.75
+        poly(c,i%4 ? '#2b233721' : '#fff2dd52',x,y,x+.015+rand()*.043,y,
+          x+(x*.11+rand()-.5)*length,y+length)
+      }
       c.restore()
     }
-    c.fillStyle = '#251b3d45'
-    c.fillRect(-b-.12,-l-.12,2*b+.24,2*l+.24)
-    const sx = f.height*(1.6*f.cos+1.4*f.sin), sy = f.height*(1.4*f.cos-1.6*f.sin)
+    for (let j=1; j<=6; j++) {
+      c.fillStyle = '#1e19351b'
+      const r = .05 + j*j*.019
+      c.fillRect(-b-r,-l-r,2*b+2*r,2*l+2*r)
+    }
+    const sx = f.height*(1.18*f.cos+.95*f.sin), sy = f.height*(.95*f.cos-1.18*f.sin)
     const edge = Math.sign(sx)*b
     poly(c,'#22183588',edge,-l,Math.sign(sx)*f.ridge+sx,sy,edge,l)
     c.restore()
@@ -206,16 +286,23 @@ function concrete(c,w,h) {
     c.save()
     c.translate(f.x,-f.d)
     c.rotate(f.angle)
-    c.fillStyle = '#42244238'
+    c.fillStyle = '#21192f24'
     c.fillRect(-.16,-l,.32,2*l)
     c.fillStyle = '#24162f9e'
-    const x = f.height*(1.6*f.cos+1.4*f.sin), y = f.height*(1.4*f.cos-1.6*f.sin)
+    const x = f.height*(1.18*f.cos+.95*f.sin), y = f.height*(.95*f.cos-1.18*f.sin)
     c.fillRect(x-.087,-l+y,.174,2*l)
     c.strokeStyle = c.fillStyle
     c.lineWidth = .135
+    const posts = supports(f)
+    for (const d of posts) {
+      const ao = c.createRadialGradient(0,d,.08,0,d,.65)
+      ao.addColorStop(0,'#231a38bb')
+      ao.addColorStop(.42,'#231a3848')
+      ao.addColorStop(1,'#231a3800')
+      disc(c,ao,0,d,.65)
+    }
     c.beginPath()
-    for (const d of supports(f)) {
-      c.fillRect(-.25,d-.16,.5,.32)
+    for (const d of posts) {
       c.moveTo(0,d)
       c.lineTo(x,d+y)
     }
@@ -227,6 +314,8 @@ function concrete(c,w,h) {
     c.restore()
   }
   palmShade(c)
+  c.resetTransform()
+  weather(c.canvas,.67)
 }
 
 function supports(f) {
@@ -262,7 +351,7 @@ function artwork(c) {
   teams.forEach(([name,base,accent],i)=>{
     panel(512*i,0,512,512,()=>{
       // Strips of birch ply, countersunk screws and a bolted steel toe plate.
-      rect('#ca7950',0,0,512,512)
+      rect('#c28f65',0,0,512,512)
       for (let j=0; j<2600; j++) {
         rect(j%2 ? '#ffe1a41d' : '#81343c1a',rand()*512,rand()*512-32,rand()*2,rand()*80)
       }
@@ -362,17 +451,27 @@ function artwork(c) {
       scuffs(1024,304)
     })
   })
-  weather(c.canvas,.8)
+  weather(c.canvas,1.17)
 }
 
 function spine(map, metal, f, i) {
   const index = [0,2,3,1,0,3,2,1][i%8]
-  const w=f.ridge, l=f.length/2, h=f.height
+  const w=f.ridge, l=f.length/2, h=f.height, strips=24
   for (const s of [1,-1]) {
-    const a=local(f,-s*f.base,0,-s*l), b=local(f,s*f.base,0,-s*l)
-    const p=local(f,-s*w,h,0), q=local(f,s*w,h,0)
+    const b=local(f,s*f.base,0,-s*l), q=local(f,s*w,h,0)
     const lit = s*(f.sin-f.cos)>0
-    map.mapped(a,b,q,p,[index*512+2,2,508,508],lit?'#ffefd6':'#dbbed2',lit?'#ffffff':'#f9dcdc')
+    const corner = (k,j)=>{
+      const t = j/strips
+      return local(f,k*s*(f.base+(w-f.base)*t),h*t,-s*l*(1-t))
+    }
+    // Short strips prevent the printed decks shearing diagonally as they taper.
+    const low = new THREE.Color(lit?'#ffc995':'#aaa9cf')
+    const high = new THREE.Color(lit?'#fff8e6':'#e7d6d4')
+    const shade = Array.from({length:strips+1},(_,j)=>low.clone().lerp(high,j/strips).getHex())
+    for (let j=0; j<strips; j++) {
+      map.mapped(corner(-1,j),corner(1,j),corner(1,j+1),corner(-1,j+1),
+        [index*512+2,2+508*(strips-1-j)/strips,508,508/strips],shade[j],shade[j+1])
+    }
     const near=local(f,s*f.base,0,s*l)
     const lightSide = s*(f.cos+f.sin)<0
     map.triangle(b,near,q,lightSide ? '#e1ab87':'#897593', lightSide ? '#ffeacc':'#d7b5b3')
@@ -415,27 +514,49 @@ function transitions(map, metal) {
 function rail(m,f,i) {
   const l=f.length/2, h=f.height
   const [,paintColor,accent]=teams[i%4]
-  // Hard bands of sunset and skylight across the polished steel.
-  const colors = ['#ffc178','#ffefb9','#fff8da','#a18292','#593758',ink,ink,'#904161']
-  const point = (j,d)=>local(f, .095*cos(j*PI/4),h-.088+.095*sin(j*PI/4),d)
-  for (let j=0;j<8;j++) {
+  const first = m.vertices.length/3
+  const colors = ['#655563','#947e7e','#a09094','#b5aeb5','#dbd1b9','#fde0a8',
+    '#d48e64','#704653','#674050','#432d38','#302439','#302436','#302439','#3f3240','#544055','#716270']
+  const point = (j,d)=>local(f, .083*cos(j*PI/8),h-.083+.083*sin(j*PI/8),d)
+  for (let j=0;j<16;j++) {
     m.face(point(j,-l),point(j+1,-l),point(j+1,l),point(j,l),colors[j])
-    for (const d of [-l,l]) m.triangle(local(f,0,h-.088,d),point(j,d),point(j+1,d),accent,ink)
+  }
+  for (let j=0;j<16;j++) {
+    for (const d of [-l,l]) m.triangle(local(f,0,h-.083,d),point(j,d),point(j+1,d),accent,ink)
   }
   for (const d of supports(f)) {
-    const pole = (y,end,r,light,shade,endR=r)=>m.pole(local(f,0,y,d),local(f,0,end,d),r,light,shade,endR,8)
+    const pole = (y,end,r,light,shade,endR=r)=>m.pole(local(f,0,y,d),local(f,0,end,d),r,light,shade,endR,6)
     pole(0,.08,.21,'#b98772',ink,.08)
-    pole(.08,h-.12,.076,paintColor,ink)
+    pole(.08,h-.115,.065,paintColor,ink)
+    pole(h-.19,h-.115,.086,'#907f73',ink,.089)
     pole(h-.32,h-.19,.084,accent,'#773445')
     pole(.068,.15,.104,accent,'#55283e',.076)
+    pole(.013,.027,.209,'#553c46',ink,.204)
   }
+  return first
+}
+
+// Only the long polished tubes need continuous normals. The caps, welds,
+// coping and supports keep the sharp edges of their individual faces.
+function smoothRails(mesh, offsets) {
+  mesh.geometry.computeVertexNormals()
+  const normals = mesh.geometry.getAttribute('normal')
+  offsets.forEach((start,i)=>{
+    const f = parkRails[i]
+    for (let j=0;j<16;j++) {
+      for (let k=0;k<4;k++) {
+        const a = (j + (k===1 || k===2 ? 1 : 0))*PI/8
+        normals.setXYZ(start+j*4+k,cos(a)*f.cos,sin(a),cos(a)*f.sin)
+      }
+    }
+  })
 }
 
 export function buildParkSurfaces(scene) {
   const map = new Block(), metal = new Block()
   transitions(map,metal)
   parkRamps.forEach((f,i)=>spine(map,metal,f,i))
-  parkRails.forEach((f,i)=>rail(metal,f,i))
+  const offsets = parkRails.map((f,i)=>rail(metal,f,i))
 
   const floor = new THREE.PlaneGeometry(2*east,2*north)
   floor.rotateX(-PI/2)
@@ -444,10 +565,11 @@ export function buildParkSurfaces(scene) {
   tile.channel = 1
   tile.wrapS = tile.wrapT = THREE.RepeatWrapping
   tile.repeat.set(east/6,north/6)
-  scene.add(new THREE.Mesh(floor,new THREE.MeshBasicMaterial({
+  scene.add(new THREE.Mesh(floor,finish({
     map:paint(east*44,north*44,concrete),lightMap:tile,lightMapIntensity:PI*1.67,
-  })))
+  },'CONCRETE')))
   const mat = { vertexColors:true, side:THREE.DoubleSide }
-  scene.add(map.build(new THREE.MeshBasicMaterial({...mat,map:paint(2048,2048,artwork)})),
-    metal.build(new THREE.MeshBasicMaterial(mat)))
+  const steel = metal.build(finish(mat,'STEEL'))
+  smoothRails(steel,offsets)
+  scene.add(map.build(finish({...mat,map:paint(2048,2048,artwork)},'DECK')),steel)
 }

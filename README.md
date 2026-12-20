@@ -78,14 +78,18 @@ The simulation splits each display frame into steps of at most 1/120 second and 
 | Tune speed, collisions, tricks and scoring | `run.js` |
 | Change park movement or placement | `park.js`, `park-layout.js`, `motion.js` |
 | Edit park art or collectibles | `park-surfaces.js`, `park-environment.js`, `paws.js` |
+| Edit hill routes, physics and surfaces | `hill-layout.js`, `hill.js`, `hill-view.js`, `hill-surface.js` |
 | Tune rivals and drafting | `race.js` |
 | Edit courses, payouts, events and tape clues | `courses.js` |
 | Build one location | `boardwalk.js`, `school.js`, `canyon.js` or `vert.js` |
 | Adjust scenery and rideable objects | `scenery.js`, `props.js` |
-| Change the camera, lighting and effects | `world.js`, `trails.js` |
-| Work on poses, gear and riders | `skater.js` |
+| Change the follow camera, lighting and lens effects | `camera.js`, `world.js`, `optics.js` |
+| Adjust the coastline and city skyline | `art/pacific.webp`, `scenery.js`, `horizon.js` |
+| Work on poses, team kit and skate effects | `skater.js`, `jersey.js`, `rider-shadow.js`, `trails.js` |
 | Change menus and controls | `main.js`, `menus.js`, `hud.js`, `icons.js` and the CSS files |
 | Compose a loop or effect | `sound.js` |
+
+The camera tracks the ground grade independently of jumps. Each animated skater casts a shadow onto the course using a small silhouette texture. The renderer applies edge smoothing and a color grade before drawing the HUD. If frame times stay above 33 ms at minimum render resolution, it skips that last effects pass until performance recovers.
 
 Work on separate branches and keep generated files in `dist/` out of commits. For simultaneous work, one person can tune `run.js` and `test/run.test.js` while the other edits a location module. Coordinates use metres with positive course distance pointing down the negative Z axis.
 

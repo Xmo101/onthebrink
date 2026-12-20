@@ -1,46 +1,48 @@
 import * as THREE from 'three'
-import sunset from './art/sunset.png'
+import sunset from './art/pacific.webp'
 
-// Two copies of the coastal panorama meet at the edges. The second view
-// looks back towards the pier after a U-turn on the promenade.
-export function coast(scene, park = false, panorama) {
+// A horizon at optical infinity. The west-facing arc contains the sun once.
+// Continue the headlands around the back without duplicating the bright disc.
+export function coast(scene, park = false, panorama, downhill = false) {
   const map = panorama ? new THREE.Texture(panorama) : new THREE.TextureLoader().load(sunset)
   if (panorama) map.needsUpdate = true
   map.colorSpace = THREE.SRGBColorSpace
-  const ring = new THREE.Group()
-  const material = new THREE.MeshBasicMaterial({ map, fog:false, depthWrite:false, side:THREE.DoubleSide })
-  // Looking across the bowl (especially in portrait) exposes the top of
-  // the panorama. Extend just the blue sky, keeping the sun on the horizon.
-  function panel(width, segments) {
-    const geometry = new THREE.PlaneGeometry(width,270,segments,park ? 8 : 1)
-    if (park) {
-      const positions = geometry.attributes.position
-      for (let i=0; i<positions.count; i++) {
-        const y = positions.getY(i)
-        if (y>0) positions.setY(i,y+300*(y/135)**5)
+  const radius = 254
+  const positions = [], uvs = [], indices = []
+  const rows = [[-1.22,0],[-.35,0],[-.14,.2],[-.012,.35],[.09,.45],[.66,1],[1.32,1]]
+  const arcs = [[-Math.PI,.73],[-2.1,.06],[-1.23,0],[1.23,1],[2.43,.55],[Math.PI,.73]]
+  // Keep the coastline low when viewed from the water's edge.
+  const datum = downhill ? 0 : park ? -.018 : -.026
+  const point = (a,u) => {
+    for (const [h,v] of rows) {
+      positions.push(Math.sin(a)*radius,(h+datum)*radius,-Math.cos(a)*radius)
+      uvs.push(u,v)
+    }
+  }
+  for (let k=1; k<arcs.length; k++) {
+    const [a,u] = arcs[k-1], [b,v] = arcs[k]
+    const count = Math.ceil((b-a)*30)
+    for (let i=k===1?0:1; i<=count; i++) {
+      const t = i/count
+      const index = positions.length/3
+      point(a + (b-a)*t, u + (v-u)*t)
+      if (!index) continue
+      for (let j=0; j<rows.length-1; j++) {
+        const q=index+j, p=q-rows.length
+        indices.push(p,q,p+1,p+1,q,q+1)
       }
     }
-    return new THREE.Mesh(geometry, material)
   }
-  if (park) ring.scale.setScalar(.65) // Keep all four corners inside the far plane.
-  for (const dir of [-1,1]) {
-    const plane = panel(648,1)
-    plane.position.set(0,54.1,dir*196)
-    plane.renderOrder = 10
-    ring.add(plane)
-    const side = panel(392,2)
-    // Mirror the edges so the sun appears only on the ocean side.
-    const uv = side.geometry.attributes.uv
-    for (let i=0; i<uv.count; i++) {
-      uv.setX(i,(dir<0 ? 0 : 1) - dir*(1-Math.abs(2*uv.getX(i)-1))*.19)
-    }
-    side.rotation.y = Math.PI/2
-    side.position.set(324*dir,54.1,0)
-    side.renderOrder = 10
-    ring.add(side)
-  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2))
+  geometry.setIndex(indices)
+  const ring = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    map, fog:false, depthWrite:false, side:THREE.DoubleSide
+  }))
+  ring.renderOrder = 10
   scene.add(ring)
-  return (x,d) => ring.position.set(x,0,-d)
+  return (x,d,y=0) => ring.position.set(x,y,-d)
 }
 
 // The moving coordinate frame follows the rider. The road, signs and all
@@ -60,6 +62,7 @@ export function bendCanyon(scene) {
           vec4 mvPosition = viewMatrix * p;
           gl_Position = projectionMatrix * mvPosition;
         `)
+      o.material.userData.canyonPass?.(shader)
     }
   })
   return d => bend.value.set(d, .004 * Math.sin(d/46))

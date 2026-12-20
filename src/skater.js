@@ -1,18 +1,16 @@
 import * as THREE from 'three'
+import { jerseyPrint } from './jersey.js'
 
 const { sin, cos, sqrt, PI } = Math
 const mix = THREE.MathUtils.lerp
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
-const ink = 0x101527, navy = 0x303855, slate = 0x47536f
+const ink = 0x101527, navy = 0x42445e, slate = 0x595c79
 const white = 0xfffcf1, rubber = 0x141621, silver = 0xb4bfd1, orange = 0xff6512
 
-// Keep the weave, leather scuffs and specular response attached to the rest
-// position of the garment, even during flips. The inverted contour darkens in
-// shade and catches the same directional light as the rest of the scene.
-function skateMaterial() {
-  // Derive flat normals in the fragment shader. Adjacent faces keep their
-  // crisp facets while sharing vertices and bone lookups.
-  const material = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 19 })
+// A single pass keeps the fabric, helmet, small hardware and unlockable
+// metallic skates in the same draw, with different specular responses.
+function skateMaterial(team) {
+  const material = new THREE.MeshPhongMaterial({ vertexColors: true, map: jerseyPrint(team), shininess: 44 })
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
       // Every piece is rigidly attached to one bone. Keep the standard skin
@@ -33,45 +31,62 @@ function skateMaterial() {
           grid += dot(grid, grid.yzx + 33.33);
           return fract((grid.x + grid.y) * grid.z);
         }`)
+      .replace('#include <map_fragment>', `
+        #ifdef USE_MAP
+          if (abs(vGear.w-5.) < .01) {
+            vec2 panel = vec2(vGear.z > 0. ? .25+.86*vGear.x : .75-.86*vGear.x,
+                              .175+1.49*vGear.y);
+            diffuseColor *= texture2D(map,panel);
+          }
+        #endif`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        bool fabric = abs(vGear.w-1.) < .01;
-        bool armor = vGear.w > 1.5;
-        bool outline = vGear.w < 0.;
-        float coarse = fleck(vGear.xyz * 84.);
-        float fine = fleck(vGear.xyz * 238.);
-        float wear = 1. - smoothstep(.004, .017, length(fwidth(vGear.xyz)));
-        diffuseColor.rgb *= 1. + wear * (coarse + fine - 1.) * (fabric ? .21 : .145);
-        if (armor) diffuseColor.rgb += step(.974, fine) * wear * .085;`)
+        bool fabric = abs(vGear.w-1.) < .01 || abs(vGear.w-5.) < .01;
+        bool shell = vGear.w > 5.5;
+        bool armor = shell || (vGear.w > 1.5 && vGear.w < 4.5);
+        float wear = 1. - smoothstep(.004,.014,length(fwidth(vGear.xyz)));
+        float coarse = fleck(vGear.xyz * 78.);
+        float fine = fleck(vGear.xyz * 213.);
+        diffuseColor.rgb *= 1. + wear*(coarse+fine-1.)*(fabric ? .20 : .125);
+        if (armor) diffuseColor.rgb += step(.994, fine) * wear * .07;`)
       .replace('#include <specularmap_fragment>', `#include <specularmap_fragment>
-        specularStrength *= armor ? 2.3 : .21;`)
+        specularStrength *= shell ? 6. : armor ? 2.8 : fabric ? .18 : .45;`)
       .replace('#include <opaque_fragment>', `
-        // Silver prize skates have alternating sky and pavement reflections
-        // and a cyan urethane edge bright enough to read from the chase cam.
-        if (vGear.w > 3.5) {
+        vec3 eye = normalize(vViewPosition);
+        float grazing = 1. - clamp(dot(normal,eye),0.,1.);
+        grazing *= grazing;
+        if (shell) {
+          // Clear coat picks up the horizon even when the skater turns.
+          vec3 reflected = inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+          vec3 sky = mix(vec3(.09,.05,.07),vec3(.32,.60,1.),smoothstep(-.025,.07,reflected.y));
+          outgoingLight += (.06 + .39*grazing)*sky;
+        } else if (vGear.w > 3.5 && !fabric) {
           outgoingLight += diffuseColor.rgb * .625;
-        } else if (vGear.w > 2.5 && diffuseColor.b > .21) {
-          vec3 r = reflect(-normalize(vViewPosition), normal);
+        } else if (vGear.w > 2.5 && !fabric && diffuseColor.b > .21) {
+          vec3 r = reflect(-eye,normal);
           float shine = pow(abs(sin(5.*r.y + 1.8*r.x + .25)),5.);
           vec3 chrome = mix(vec3(.23,.33,.5),vec3(.86,.96,1.),smoothstep(-.14,.24,r.y));
           outgoingLight = mix(outgoingLight, chrome, .72) + shine * .48;
         }
         #if NUM_DIR_LIGHTS > 0
-          vec3 key = directionalLights[0].direction;
-          float sun = dot(key, normal);
-          float grazing = pow(1. - clamp(dot(normal, normalize(vViewPosition)),0.,1.), 2.);
-          float edge = outline ? smoothstep(.22,.71,-sun) : grazing * smoothstep(.05,.77,sun) * .78;
-          outgoingLight += edge * vec3(1.67,.66,.118);
+          float sun = dot(directionalLights[0].direction, normal);
+          float edge = grazing * smoothstep(-.10,.8,sun);
+          outgoingLight += edge * vec3(1.70,.77,.22);
+          outgoingLight += grazing * vec3(.049,.072,.118);
         #endif
+        // Vertex alpha is baked contact occlusion, including reflected light.
+        outgoingLight *= diffuseColor.a;
+        diffuseColor.a = 1.;
         #include <opaque_fragment>`)
   }
   return material
 }
 
 // The pieces are authored in bone space. One mesh and a rigid weight per vertex
-// keep the sharp illustrated edges, even when knees and elbows fold up for grabs.
-// Surface codes are -1 ink, 0 matte, 1 fabric, 2 armor, 3 silver, 4 cyan trim.
-function makeKit(rival) {
-  const positions = [], colors = [], joints = [], bones = [], surfaces = [], indices = []
+// keep every rider to one draw. Surface codes are 0 matte, 1 fabric, 2 armor,
+// 3 silver, 4 cyan trim, 5 printed jersey and 6 helmet shell.
+function makeKit(team) {
+  const { rival } = team
+  const positions = [], colors = [], joints = [], bones = [], surfaces = [], indices = [], normals = []
   let surface = 0
   const palette = new Map()
   const rotation = new THREE.Euler()
@@ -95,51 +110,75 @@ function makeKit(rival) {
     p.paint = color
     p.index = surfaces.length
     positions.push(p.x, p.y, p.z)
-    colors.push(Math.round(rgb.r * 65535), Math.round(rgb.g * 65535), Math.round(rgb.b * 65535))
-    surfaces.push(color === 0x0d1228 ? -1 : surface)
+    colors.push(Math.round(rgb.r*65535),Math.round(rgb.g*65535),Math.round(rgb.b*65535),Math.round((p.shade ?? 1)*65535))
+    const n = p.normal
+    normals.push(Math.round(n.x * 127),Math.round(n.y * 127),Math.round(n.z * 127))
+    surfaces.push(surface)
     joints.push(bones.length - 1, 0, 0, 0)
     return p.index
   }
 
   function face(color, a, b, c, d) {
+    // Hard edges for buckles, wheel hubs and the snaps on the shorts.
+    if (!a.normal) {
+      const n = V().subVectors(b,a).cross(V().subVectors(c,a)).normalize()
+      const facet = p => Object.assign(p.clone(), { normal: n })
+      a = facet(a)
+      b = facet(b)
+      c = facet(c)
+      if (d) d = facet(d)
+    }
     const first = vertex(a, color), third = vertex(c, color)
     indices.push(first, vertex(b, color), third)
     if (d) indices.push(first, third, vertex(d, color))
   }
 
   // Cross-sections run from bottom to top, as [height, x radius, z radius, z offset, x offset].
-  function loft(paint, sections, sides = 10, roundness = 1, line = 0, drape = null) {
+  function loft(paint, sections, sides = 12, roundness = 1, drape = null) {
     if (rival) sides = Math.min(8, sides)
-    // Inverted shells put a thin ink stroke on the larger silhouettes without
-    // another shader pass or screen-space postprocess.
-    if (line) {
-      const shell = sections.map(([y, rx, rz = rx, z, x], i) => [
-        y + line * (i === 0 ? -1 : i === sections.length-1 ? 1 : 0), rx + line, rz + line, z, x
-      ])
-      loft(0x0d1228, shell.reverse(), sides, roundness, 0, drape && ((p, i, a) => drape(p, sections.length - 1 - i, a)))
-    }
     const curve = x => Math.sign(x) * Math.abs(x) ** roundness
-    let prev
-    for (const [i, [y, rx, rz = rx, z = 0, x = 0]] of sections.entries()) {
-      const color = Array.isArray(paint) ? paint[Math.max(0, i - 1)] : paint
-      const row = Array.from({ length: sides }, (_, j) => {
-        const a = ((j + 0.5) / sides) * PI * 2
+    const rows = sections.map(([y, rx, rz = rx, z = 0, x = 0], i) =>
+      Array.from({ length: sides }, (_, j) => {
+        const a = ((j + .5) / sides) * PI * 2
         const p = V(x + rx * curve(sin(a)), y, z + rz * curve(cos(a)))
         drape?.(p, i, a)
         return p
-      })
-      for (let j = 0; j < sides; ++j) {
-        const k = (j + 1) % sides
-        if (prev) face(color, prev[j], prev[k], row[k], row[j])
-        else if (j > 0 && j + 1 < sides) face(color, row[0], row[k], row[j])
-        if (i === sections.length - 1 && j > 0 && j + 1 < sides) face(color, row[0], row[j], row[k])
+      }))
+    // Take the derivatives of the draped surface across both neighbours.
+    // This also smooths across the duplicated vertices at color changes.
+    const tangent = V(), last = rows.length-1
+    for (let i=0; i<=last; i++) {
+      const row = rows[i]
+      const lower = rows[Math.max(0,i-1)], upper = rows[Math.min(last,i+1)]
+      for (let j=0; j<sides; j++) {
+        tangent.subVectors(upper[j],lower[j])
+        row[j].normal = V().subVectors(row[(j+1)%sides],row[(j+sides-1)%sides]).cross(tangent).normalize()
       }
-      prev = row
+    }
+    for (let i=1; i<=last; i++) {
+      const color = Array.isArray(paint) ? paint[i-1] : paint
+      const prev = rows[i-1], row = rows[i]
+      for (let j=0; j<sides; j++) {
+        const k = (j+1)%sides
+        face(color, prev[j], prev[k], row[k], row[j])
+      }
+    }
+    for (const i of [0,last]) {
+      // Smooth through narrow ends (hair, fingertips and rivets). Preserve
+      // the crease around a broad opening such as the cuffs and boot sole.
+      const [,rx,rz = rx] = sections[i]
+      const cap = Math.max(rx,rz) < .036 ? rows[i] :
+        rows[i].map(p => Object.assign(p.clone(),{ normal: V(0,i ? 1 : -1,0), shade: p.shade }))
+      if (!i) cap.reverse()
+      const color = Array.isArray(paint) ? paint[i ? last-1 : 0] : paint
+      for (let j=1; j+1<sides; j++) face(color,cap[0],cap[j],cap[j+1])
     }
   }
 
   function oval(color, x, y, z, rx, ry = rx, rz = rx, sides = 8) {
-    const rows = rival ? [-.93, 0, .93] : [-.97, -.55, .08, .64, .98]
+    const small = Math.max(rx,ry,rz) < .035
+    if (small) sides = Math.min(sides,6)
+    const rows = rival || small ? [-.93, 0, .93] : [-.97, -.55, .08, .64, .98]
     loft(color, rows.map(t => {
       const r = sqrt(1 - t * t)
       return [y + t * ry, rx * r, rz * r, z, x]
@@ -165,11 +204,12 @@ function makeKit(rival) {
     for (let i = 0; i < weights.length; i += 4) weights[i] = 1
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     geo.setIndex(indices)
-    geo.setAttribute('color', new THREE.Uint16BufferAttribute(colors, 3, true))
+    geo.setAttribute('normal', new THREE.Int8BufferAttribute(normals, 3, true))
+    geo.setAttribute('color', new THREE.Uint16BufferAttribute(colors, 4, true))
     geo.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(joints, 4))
     geo.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4))
     geo.setAttribute('surface', new THREE.Int8BufferAttribute(surfaces, 1))
-    const mesh = new THREE.SkinnedMesh(geo, skateMaterial())
+    const mesh = new THREE.SkinnedMesh(geo, skateMaterial(team))
     mesh.add(...bones)
     mesh.bind(new THREE.Skeleton(bones))
     mesh.boundingSphere = new THREE.Sphere(V(0, .9, 0), 1.4)
@@ -181,151 +221,109 @@ function makeKit(rival) {
 }
 
 function jersey(kit, team) {
-  const { loft, box, oval, face } = kit
-  const { cloth, shade, print, trim, rival, skin } = team
+  const { loft } = kit
+  kit.surface(5)
+  loft(0xffffff, [
+    [-.088,.227,.174,.031], [-.073,.231,.176,.031], [-.036,.217,.15,.021],
+    [-.008,.211,.165,.018], [.029,.198,.144,.013], [.056,.208,.155,.007],
+    [.076,.195,.129], [.112,.193,.141], [.154,.185,.13], [.227,.192,.133,-.005],
+    [.289,.206,.14,-.006], [.367,.223,.144,-.006], [.427,.239,.135],
+    [.469,.218,.127], [.496,.182,.109], [.511,.101,.089]
+  ], 28, .87, (p, i, a) => {
+    const hem = Math.max(0,1-i/10)
+    const fold = sin(5*a+.65*i) + .58*sin(8*a-.57*i)
+    const pleat = fold*(.004+.008*hem) + .009*sin(3*a-.34*i)
+    p.x += pleat*sin(a)
+    p.z += pleat*cos(a)
+    p.y += (.024*cos(3*a+.42*i) + .013*sin(5*a-.12*i)) * (.25 + .75*hem)
+    p.y += (.139*Math.max(0,-cos(a)) + .033*Math.abs(sin(a)))*Math.max(0,1-i/6)
+    const pit = Math.max(0,1-15*Math.abs(p.y-.315)) * Math.abs(sin(a))**6
+    const collar = Math.max(0, 1-9*Math.abs(p.y-.499)) * cos(a)**2
+    p.shade = [.75,.97,.70,1,.71,1,.68,.95,.9,.96,.98,1,.96,.96,.88,.72][i] *
+      (1 - .41*pit - .3*collar - .09*Math.max(0,-fold))
+  })
   kit.surface(1)
-  const drape = (p, i, a) => {
-    const folds = .014*sin(a*4 + i*.91) + .006*cos(a*8 - i*.51)
-    p.y += (.021*cos(a*3 + i*.36) + .012*sin(a*6 - i*.32)) * (i < 5 ? 1 : .42)
-    if (i < 3) p.y += .118 * Math.max(0,-cos(a)) * (1-i*.42)
-    p.x += folds*sin(a)
-    if (i < 6 || Math.abs(p.x) > .162 || p.z < 0) p.z += cos(a)*folds
-  }
-  loft([shade, cloth, cloth, cloth, cloth, cloth, cloth, cloth, cloth, cloth], [
-    [-.068,.225,.179,.021], [-.056,.228,.181,.021], [-.012,.211,.159,.018],
-    [.024,.217,.168,.01], [.053,.196,.141], [.106,.207,.146],
-    [.155,.187,.128], [.246,.206,.135,-.005], [.359,.236,.14,-.006],
-    [.446,.241,.135], [.515,.102,.096]
-  ], 16, .81, .007, drape)
-  // Stitched dart and side seams.
-  face(shade, V(-.105,.046,.153), V(.01,.058,.157), V(.166,.13,.12))
-  for (const s of [-1,1]) {
-    box(shade, .199*s, .315, -.069, .043,.253,.034,.029,0,-s*.19)
-  }
+  loft([team.print,team.trim,team.skin], [
+    [.483,.108,.099], [.505,.106,.094], [.517,.085,.078], [.609,.064,.067]
+  ],16)
   kit.surface(0)
-  loft([print, trim, skin], [
-    [.482,.118,.106], [.51,.111,.1], [.524,.089,.081], [.608,.072,.071]
-  ])
-
-  // Follow the curve of the jersey with a paw, varsity numerals or a slash X.
-  const back = (x, y, lift) => V(x + .15 * (y - .276), y, .14 - Math.max(0, Math.abs(x) - .059) * .19 + lift)
-  if (team.teammate) {
-    oval(trim,0,.261,.139,.082,.064,.012)
-    for (const x of [-.096,-.034,.034,.096]) {
-      oval(trim,x,.397-.58*Math.abs(x),.144,.025,.036,.012,6)
-    }
-  } else if (!rival) {
-    const digit = (x, nine, color, shadow) => {
-      const p = (u, v) => back(x + .009 * u + shadow, .284 + .009 * v - shadow, .008 - shadow)
-      const ring = (u, v, h, cut) => [
-        p(-u + cut, v - h), p(u - cut, v - h), p(u, v - h + cut), p(u, v + h - cut),
-        p(u - cut, v + h), p(-u + cut, v + h), p(-u, v + h - cut), p(-u, v - h + cut)
-      ]
-      for (const s of [-1, 1]) {
-        const outer = ring(6.4, s * 5, 6, 1.9), inner = ring(2.2, s * 4.75, 2.45, .35)
-        for (let i = 0; i < 8; ++i) {
-          if (nine && s === -1 && i >= 5 && i <= 6) continue
-          const j = (i + 1) % 8
-          face(color, outer[i], outer[j], inner[j], inner[i])
-        }
-      }
-    }
-    for (const x of [-.065, .065]) {
-      digit(x, x < 0, team.sponsored ? 0xff2135 : 0xffe5af, .005)
-      digit(x, x < 0, print, 0)
-    }
-  } else {
-    for (const s of [-1, 1]) {
-      const mark = (t, edge) => back(s*t*.11 + edge*.043, .271 + t*.121, s < 0 ? .012 : .006)
-      for (let t = -1; t < 1; t += .5) {
-        face(s < 0 ? trim : white, mark(t,-1), mark(t,1), mark(t+.5,1), mark(t+.5,-1))
-      }
-    }
-  }
-
-  // Printed chest bands and a paw-print team patch above the numerals.
-  const paw = (x, y, z, color) => {
-    oval(color, x, y-.013, z, .023, .016, .004)
-    for (const dx of [-.027, -.009, .009, .027]) {
-      oval(color, x+dx, y+.021 - .55*Math.abs(dx), z, .007, .01, .004, 6)
-    }
-  }
-  box(print,0,.298,-.146,.307,.056,.012,0,0,-.22)
-  box(trim,0,.248,-.145,.302,.012,.015,0,0,-.22)
-  oval(white,-.087,.40,-.141,.05,.05,.011)
-  if ((rival || team.sponsored) && !team.teammate) {
-    for (const s of [-1,1]) box(away.print,-.087,.4,-.155,.017,.079,.004,0,0,s*.77)
-  } else {
-    paw(-.087,.4,-.154,ink)
-    if (!team.teammate) paw(0,.437,.138,ink)
-  }
 }
 
 function head(kit, team) {
   const { loft, oval, box, face } = kit
   const { skin, skinShadow, helmet, hair, trim, rival } = team
   loft(skin, [
-    [-.166, .061, .068, -.065], [-.103, .119, .101, -.035],
-    [-.008, .14, .139, -.02], [.092, .137, .135, -.005]
-  ], 10, .84, .006)
-  oval(skinShadow, 0, -.051, -.157, .023, .026, .022)
-  box(ink, 0, -.101, -.135, .054, .007, .011, 0, 0, -.092)
-  oval(hair, 0, .004, .074, .169, .119, .113)
-  for (const s of [-1, 1]) {
-    oval(skin, s * .132, -.026, 0, .032, .048, .03)
-    oval(white, s * .056, -.024, -.148, .035, .016, .009)
-    oval(ink, s * .049, -.023, -.155, .012, .014, .007)
-    oval(white, s * .046, -.019, -.161, .004, .004, .003, 5)
-    box(hair, s * .06, -.002, -.151, .077, .015, .014, 0, -.16*s, .17*s)
+    [-.164,.051,.051,-.086],[-.15,.072,.07,-.072],[-.115,.105,.086,-.052],
+    [-.071,.126,.117,-.028],[-.045,.136,.124,-.026],[-.024,.137,.128,-.017],
+    [.005,.14,.139,-.015],[.081,.138,.136,-.012]
+  ], 20, .86, (p,i) => {
+    p.shade = [.5,.8,.92,1,1,.71,.73,.58][i]
+  })
+  loft(skin, [
+    [-.071,.016,.01,-.148],[-.061,.024,.019,-.158],[-.048,.016,.026,-.155],
+    [-.016,.009,.013,-.144]
+  ],10)
+  oval(skinShadow,0,-.10,-.14,.037,.009,.008)
+  oval(0x62352c,0,-.099,-.147,.034,.0029,.003)
+  oval(hair,0,.001,.064,.156,.117,.111,12)
+  for (const s of [-1,1]) {
+    oval(skin,s*.13,-.041,-.005,.023,.042,.026)
+    oval(skinShadow,s*.148,-.039,-.005,.007,.023,.017)
+    oval(0x743b2b,s*.052,-.032,-.136,.028,.014,.008)
+    oval(white,s*.052,-.034,-.139,.025,.009,.006)
+    oval(0x233043,s*.048,-.033,-.144,.009,.01,.005)
+    oval(white,s*.045,-.03,-.149,.003,.003,.002,5)
+    box(hair,s*.051,-.011,-.143,.067,.01,.009,0,-.19*s,.18*s)
     box(ink, s * .127, -.052, -.067, .017, .155, .021, .54, 0, -.205*s)
     box(ink, s * .137, -.042, .028, .019, .179, .019, -.78, 0, -.34*s)
     box(ink, s * .072, -.149, -.09, .104, .026, .024, 0, -.23*s, .33*s)
-    for (let j=0; j<6; j+=rival ? 2 : 1) {
-      const theta = j * .365
-      const t = rival ? .036 : .047
-      oval(hair, s * .141*cos(theta), -.042 + .032*cos(j*4) + .015*j,
-        .142*sin(theta) - .039, t, t * 1.34, t, 6)
+    for (let j=0; j<4; j++) {
+      const x = s*(.133+.009*cos(j*2)), y = -.087 + .033*sin(j*3.6)
+      const z = j*.046-.069
+      loft(hair,[[y,.006,.005,z+.052,x+.011*s],[-.025,.023,.033,z,x],[.032,.024,.039,z-.013,x]],6)
     }
   }
   if (rival) {
-    oval(hair, 0, -.063, .185, .072, .072, .06)
-    oval(hair, 0, -.144, .229, .073, .116, .076)
+    oval(hair,0,-.057,.163,.076,.082,.059)
+    oval(hair,0,-.154,.218,.076,.12,.066)
   } else {
-    // Sun-streaked bangs in front of the brim, loose curls at the nape.
-    for (let j=0; j<6; ++j) {
-      const x = -.113 + .043*j
-      const z = -.192 + Math.abs(x) * .244
-      const y = -.019 + .011*sin(j*1.8)
-      loft([hair, j%2 ? 0xb26629 : 0x603124, hair], [
-        [y,.004,.007,z-.039,x+.078], [y+.017,.028,.027,z-.022,x+.039],
-        [.024,.036,.039,z,x], [.036,.024,.019,z+.025,x-.024]
-      ], 5)
-      oval(j%2 ? hair : 0x512a22, x, -.058 + .021*sin(j*2), .132 - x*x*2, .051, .066, .067, 6)
+    // Follow the curve of the cap with tapered locks. Each has its own
+    // tip direction and a sunlit ridge at the bend above the nape.
+    for (let j=0; j<6; j++) {
+      const x = -.114 + .04*j
+      const z = -.166 + Math.abs(x)*.28
+      const y = -.022 + .012*sin(j*1.8)
+      loft([hair,j%2 ? 0x9a5424 : 0x6e371e,hair], [
+        [y,.002,.003,z-.016,x+.05], [y+.019,.022,.015,z-.014,x+.023],
+        [.024,.036,.025,z,x], [.039,.021,.014,z+.01,x-.019]
+      ],6)
+    }
+    for (let j=0; j<20; j++) {
+      const a = 2.84*(j/19-.5)
+      const x = .15*sin(a), z = .17*cos(a)
+      const streak = [0x4c2518,0x8a4b24,0x71371a,0x9a592c,0x5d311d][j%5]
+      const y = -.136+.031*sin(7*a)+.023*cos(15*a)
+      const tip = j%2 ? .037 : .006
+      loft(streak,[
+        [y,.002,.003,z+.084+tip,x*1.19-.025],
+        [y+.021,.016,.021,z+.049+tip,x*1.14-.034],
+        [y+.044,.029,.03,z+.028+tip,x*1.03-.026],
+        [-.039,.031,.033,z+.015,x-.003], [.018,.032,.032,z,x]
+      ],6,1,(p,i,a) => {
+        p.shade = [.94,.97,.76,.81,.31][i] * (.75+.25*cos(a))
+      })
     }
   }
-
-  if (!rival) {
-    for (let i=0; i<14; ++i) {
-      const a = 2.9*(i/13 - .5)
-      const x = .146 * sin(a)
-      const z = .166 * cos(a)
-      const shade = [0x331a13,0x673721,0x8a4721,0x40231a][i%4]
-      const y = -.124+.026*sin(8*a)
-      loft([shade,hair,hair], [
-        [y, .002,.003,z+.131,x*1.36-.036],
-        [y+.049,.042,.052,z+.078,x*1.12-.018],
-        [-.034,.055,.049,z+.026,x],
-        [.018,.053,.053,z,x]
-      ], 6)
-    }
-  }
-
-  kit.surface(2)
+  kit.surface(6)
   // Flared shell, soft rim, vents and stickers.
   loft([rubber, ink, helmet, helmet, helmet, helmet], [
     [.008, .171, .197], [.024, .19, .216], [.042, .197, .217],
-    [.086, .2, .215], [.159, .173, .197], [.212, .113, .142], [.23, .051, .075]
-  ], 16, 1, .006)
+    [.086, .2, .215], [.159, .173, .197], [.212, .113, .142], [.233, .051, .075]
+  ], 28, 1, (p,i,a) => {
+    p.shade = [.42,.75,.82,.94,1,.98,1][i]
+    p.y -= (.023*cos(a)+.014)*Math.max(0,1-i/4)
+  })
+  kit.surface(2)
   for (const s of [-1, 1]) {
     box(ink, .173*s, .13, -.041, .019, .025, .079, 0, -.15*s, .345*s)
     box(ink, .159*s, .146, .083, .019, .024, .058, .16, -.37*s, .345*s)
@@ -353,19 +351,19 @@ function head(kit, team) {
     }
     box(silver,.139*s,.053,.15,.018,.017,.016)
   }
-  oval(ink,0,.073,.218,.059,.026,.006)
-  oval(trim,0,.073,.223,.048,.016,.004)
-  for (let i=0; i<3; ++i) box(white,.023*(i-1),.073,.226,.011,.021,.005,0,0,-.44)
+  oval(ink,0,.054,.215,.06,.026,.006)
+  oval(trim,0,.054,.221,.049,.017,.004)
+  for (let i=0; i<3; ++i) box(white,.023*(i-1),.054,.224,.011,.021,.005,0,0,-.44)
   kit.surface(0)
 }
 
 // Wheel sidewalls are separate from the hub so the row of four reads at play distance.
 function wheel(kit, z, paint, rival) {
   const { face, box } = kit
-  const sides = rival ? 8 : 10
+  const sides = rival ? 8 : 12
   const ring = (x, r) => Array.from({ length: sides }, (_, i) => {
     const a = i * 2 * PI / sides
-    return V(x, -.128 + r * cos(a), z + r * sin(a))
+    return Object.assign(V(x, -.128 + r * cos(a), z + r * sin(a)),{ normal: V(0,cos(a),sin(a)) })
   })
   const left = ring(-.021, .042), right = ring(.021, .042)
   for (let i = 0; i < sides; ++i) {
@@ -373,9 +371,12 @@ function wheel(kit, z, paint, rival) {
     face(paint, left[i], left[j], right[j], right[i])
   }
   for (const s of [-1, 1]) {
-    const rim = s < 0 ? left : right
+    const normal = V(s,0,0)
+    const rim = (s < 0 ? left : right).map(p => Object.assign(p.clone(), { normal }))
     const axle = V(s*.023, -.128, z)
+    axle.normal = normal
     const hub = rival ? null : ring(s*.023, .023)
+    if (hub) for (const p of hub) p.normal = normal
     for (let i = 0; i < sides; ++i) {
       const j = (i + s + sides) % sides
       if (!hub) face(paint, rim[i], rim[j], axle)
@@ -401,7 +402,7 @@ function skate(kit, team) {
   loft([ink, shell, shell, rubber], [
     [-.09, .079, .201, -.073], [-.065, .088, .203, -.073],
     [-.015, .084, .188, -.072], [.028, .075, .117, -.002], [.106, .083, .099, .004]
-  ], 10, .56, .006)
+  ], 16, .61)
   box(ink, 0, .009, -.158, .092, .021, .149, -.41)
   // Rivals are seen from across the track. Preserve their silhouettes and
   // team colors without modeling the individual laces and ratchets.
@@ -414,7 +415,7 @@ function skate(kit, team) {
   // Heel cup, fastening straps, lace guard and the double ratchet buckles.
   loft([shell, ink, white, ink], [
     [.026,.083,.118], [.057,.087,.109], [.079,.084,.106], [.105,.083,.10], [.122,.077,.098]
-  ], 10, .69, .003)
+  ], 14, .72)
   loft([rubber,shell], [
     [-.067,.087,.077,.05], [-.017,.085,.078,.05], [.018,.077,.076,.046]
   ], 10, .74)
@@ -446,26 +447,29 @@ function limbSet(kit, team, s) {
 
   const thigh = joint('Thigh' + s)
   surface(1)
-  loft([ink,pants,pants,pants,pants,pants,pants], [
-    [-.354,.126,.143], [-.337,.13,.145], [-.271,.126,.141],
-    [-.224,.123,.144], [-.189,.134,.146], [-.128,.133,.151],
-    [-.041,.136,.154], [.073,.105,.126]
-  ], 12, .81, .006, (p, i, a) => {
-    const fold = .009*cos(7*a + i*.79) + .003*sin(i*1.7)
+  loft([ink,pants,pants,pants,pants,pants,pants,pants,pants,pants,pants], [
+    [-.354,.115,.135], [-.341,.121,.14], [-.318,.113,.133], [-.288,.123,.14],
+    [-.261,.117,.136], [-.224,.122,.142], [-.186,.128,.143], [-.141,.127,.143],
+    [-.108,.122,.139], [-.054,.12,.129], [.003,.11,.115], [.062,.075,.085]
+  ], 18, .81, (p, i, a) => {
+    const crease = cos(6*a + i*.87)
+    const fold = .01*crease + .004*sin(i*1.7)
+    p.shade = [.44,.81,.61,.98,.69,.91,.97,1,.72,.62,.53,.4][i] * (.88+.12*crease)
+    if (sin(a)*s < 0) p.shade *= 1+.27*sin(a)*s
     p.x += fold*sin(a)
     p.z += fold*cos(a)
     p.y += .017*sin(a*4 + i*.4)
   })
   // Bellows pockets, flap snaps and subtle woven labels.
-  box(ink,.129*s,-.181,.016,.025,.166,.166,.103)
-  box(patch,.142*s,-.181,.016,.027,.161,.16,.103)
-  box(pants,.151*s,-.178,.016,.019,.151,.131,.103)
-  box(ink,.154*s,-.139,.022,.028,.066,.169,.08)
-  box(patch,.158*s,-.134,.022,.026,.063,.168,.08)
-  for (const end of [-1,1]) box(silver,.173*s,-.142,.025+end*.061,.006,.009,.009)
-  box(ink,.082*s,-.11,.133,.102,.038,.024,0,.33*s,.03*s)
-  box(patch,.082*s,-.10,.137,.102,.025,.024,0,.33*s,.03*s)
-  box(silver,.093*s,-.126,.143,.023,.012,.006,0,.33*s,.03*s)
+  box(ink,.121*s,-.181,.016,.025,.166,.166,.103)
+  box(patch,.132*s,-.181,.016,.027,.161,.16,.103)
+  box(pants,.143*s,-.178,.016,.019,.151,.131,.103)
+  box(ink,.147*s,-.139,.022,.028,.066,.169,.08)
+  box(patch,.151*s,-.134,.022,.026,.063,.168,.08)
+  for (const end of [-1,1]) box(silver,.166*s,-.142,.025+end*.061,.006,.009,.009)
+  box(ink,.074*s,-.159,.116,.097,.042,.024,0,.39*s,.035*s)
+  box(patch,.074*s,-.149,.119,.097,.027,.024,0,.39*s,.035*s)
+  box(silver,.085*s,-.16,.127,.023,.012,.006,0,.39*s,.035*s)
   surface(0)
   loft(skin,[[-thighLength-.036,.073,.078],[-.312,.08,.089]])
 
@@ -479,6 +483,10 @@ function limbSet(kit, team, s) {
     loft(j===0 ? 0xfff8e8 : 0xddd7c9,[[y-.006,.064],[y,.066]])
   }
   surface(2)
+  loft([rubber,ink,navy,ink], [
+    [-.114,.069,.077],[-.101,.074,.079],[-.079,.075,.078],
+    [-.045,.079,.084],[.041,.078,.082]
+  ])
   oval(ink,0,-.008,-.047,.091,.12,.087)
   oval(0x303046,0,-.002,-.09,.08,.097,.058)
   box(rubber,0,-.01,-.146,.052,.018,.009)
@@ -489,22 +497,30 @@ function limbSet(kit, team, s) {
   skate(kit,team)
 
   const arm = joint('Sleeve' + s)
-  loft(skin,[[-armLength-.036,.056],[-.214,.066],[-.164,.061]])
+  loft(skin,[[-armLength-.036,.051],[-.268,.056],[-.231,.062],[-.208,.063],[-.164,.061]],14,1,(p,i) => {
+    p.shade = [.51,.94,.87,.52,.37][i]
+  })
   surface(1)
-  loft([cloth,print,cloth,print,cloth,cloth,cloth], [
-    [-.216,.097,.101], [-.204,.099,.104], [-.187,.101,.106], [-.173,.101,.106],
-    [-.16,.096,.101], [-.083,.09,.102], [.019,.103,.11], [.073,.06,.066]
-  ], 12, 1, .006, (p,i,a) => {
-    const r = .008*sin(a*5+i*.36)
+  loft([cloth,print,cloth,print,cloth,cloth,cloth,cloth,cloth,cloth,cloth,cloth], [
+    [-.222,.096,.103], [-.211,.097,.104], [-.195,.1,.105], [-.181,.099,.104],
+    [-.169,.098,.103], [-.139,.095,.103], [-.107,.084,.096], [-.081,.091,.107],
+    [-.047,.089,.101], [-.009,.098,.104], [.033,.09,.093], [.06,.067,.071], [.072,.028,.035]
+  ], 18, 1, (p,i,a) => {
+    const r = .007*sin(a*5+i*.36) + .004*sin(3*a-i*.71)
     p.x += r*sin(a)
     p.z += r*cos(a)
     p.y += .008*sin(a*3+i*.21)
+    p.shade = [.77,.95,.97,.97,.98,.97,.68,.94,.8,1,1,1,.94][i]
+    if (sin(a)*s<0) p.shade *= 1 + .34*sin(a)*s
   })
   surface(0)
   const lower = joint('Forearm' + s)
-  loft([ink,skin,skin,skin,ink], [
-    [-forearmLength,.038], [-.235,.043], [-.169,.05], [-.097,.057], [-.068,.054], [.021,.061]
-  ], 10, 1, .004)
+  loft([ink,skin,skin,skin,skin,skin,skin,ink], [
+    [-forearmLength,.037], [-.233,.039,.043], [-.199,.041,.046], [-.161,.047,.05],
+    [-.121,.054,.059], [-.097,.054,.06], [-.081,.054,.058], [-.068,.051], [.021,.06]
+  ],14,1,(p,i) => {
+    p.shade = [.35,.55,.89,.99,1,.96,.72,.6,.4][i]
+  })
   surface(2)
   oval(ink,0,0,.018,.078,.095,.073)
   oval(0x383442,0,0,.054,.064,.076,.047)
@@ -559,8 +575,8 @@ function bend(upper, lower, start, target, pole, a, b, arm = false) {
 }
 
 const home = {
-  cloth: 0xffc713, shade: 0xf19412, trim: 0x00b6bd, print: ink, helmet: 0x0daec6,
-  skin: 0xea995d, skinShadow: 0xcb7041, hair: 0x40242c, pants: navy, patch: slate
+  cloth: 0xffc416, shade: 0xf19412, trim: 0x00b6bd, print: ink, helmet: 0x19bcc0,
+  skin: 0xea995d, skinShadow: 0xcb7041, hair: 0x462719, pants: navy, patch: slate
 }
 const away = {
   rival: true, cloth: 0x1d1b2f, shade: 0x300f21, trim: 0xff2533, print: 0xd30e28,
@@ -588,18 +604,24 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
   } else if (sponsored) {
     team = { ...home, sponsored, cloth: away.cloth, trim: away.trim, shade: away.shade, print: white }
   }
-  const kit = makeKit(rival)
+  const kit = makeKit(team)
   const torso = kit.joint('Jersey')
   jersey(kit, team)
   const pelvis = kit.joint('Waist')
-  kit.loft(team.pants, [[-.118, .096, .09], [-.06, .194, .145], [.012, .181, .141]], 10, .85)
+  kit.surface(1)
+  kit.loft(team.pants, [
+    [-.139,.081,.072],[-.112,.159,.108],[-.074,.192,.139],[-.019,.189,.148],[.045,.178,.135]
+  ],16,.86,(p,i) => {
+    p.shade = [.34,.64,.71,.51,.32][i]
+  })
+  kit.surface(0)
   const skull = kit.joint('Helmet')
   head(kit, team)
   const legs = [-1, 1].map(s => limbSet(kit, { ...team, silverBoots: silver }, s))
   const root = new THREE.Group()
   const body = kit.finish()
   // The bone bind matrices must be identity before adjusting head proportions.
-  skull.scale.set(.81,.86,.831)
+  skull.scale.set(.69,.723,.698)
   root.add(body)
   root.name = sponsored ? 'X-Blades' : 'Pup ’n’ Suds'
 
@@ -612,7 +634,7 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
   // frames. No joint clocks run during pause, and scrubbing backwards is safe.
   const blend = [body, ...body.skeleton.bones].map(node =>
     ({ node, at: V(), rotation: new THREE.Quaternion() }))
-  let previous = '', previousStyle = '', lastTime = 0, change = -1
+  let previous = '', previousStyle = '', lastTime = 0, change = -1, load = 0
   function pose({ time = 0, phase = 0, speed = 0, steer = 0, air = 0, trick = '', grind = 0,
     style = '', manual = 0, hit = 0, crouch = 0, stumble = 0 } = {}) {
     if (trick !== previous || style !== previousStyle || time < lastTime) {
@@ -622,6 +644,12 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
         rotation.copy(node.quaternion)
       }
     }
+    // Soften digital pump/boost transitions. A seek or a held frame should
+    // give the exact requested pose, independent of the history of the rider.
+    const dt = time-lastTime
+    const down = Math.max(crouch,.55*THREE.MathUtils.smoothstep(speed,17,25))
+    load = dt > 0 && dt < .12 ? mix(load, down, 1 - Math.exp(-dt*(down > load ? 29 : 17))) : down
+    crouch = load
     lastTime = time
     previous = trick
     previousStyle = style
@@ -634,9 +662,13 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
     const active = THREE.MathUtils.smoothstep(speed,0,12)
     steer *= .5 + active*.5
     const carve = Math.abs(steer)
-    const stride = active * (1 - carve*.94) * (1 - crouch*.94) * (1 - hit)
+    // At speed the rider tucks into a glide. In a sprint pelvis, shoulders
+    // and wrists follow the drive foot with successively greater phase lag.
+    const glide = THREE.MathUtils.smoothstep(speed,17,24)
+    const stride = active * (1-carve*.95) * (1-crouch) * (1-hit) * (1-glide)
     const stroke = sin(phase), recover = cos(phase)
-    const sway = stride * stroke
+    const sway = stride * (.993*stroke - .118*recover)
+    const counter = stride * (.944*stroke - .33*recover)
     const breath = sin(3*time)
     const balance = grind || manual ? sin(5*time) + .35*sin(8.7*time) : 0
     // Match the sequential target lerps when a rail or manual runs into a jump.
@@ -649,56 +681,58 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
     const railRoll = royale ? -.48 : mizou ? .19 : makio ? -.31 : 0
     const mute = trick === 'Mute', stale = trick === 'Stale', rocket = trick === 'Rocket'
     const tuck = trick === 'Flip', spin = trick === 'Spin'
-    const twist = mute ? .427 : stale ? -.75 : spin ? .65 : .17
-    const lean = mute ? -.65 : stale ? -.24 : tuck ? -.99 : rocket ? -.76 : -.39
+    const twist = mute ? .427 : stale ? -.75 : spin ? .65 : tuck ? 0 : .17
+    const lean = mute ? -.65 : stale ? -.24 : tuck ? -.88 : rocket ? -.76 : -.39
     body.rotation.y = (rocket ? .98 : mute ? -.79 : 0) * air
     const hips = torso.position
     hips.set(
-      -.157*sway + steer*.181,
-      .958 + .009*breath - .146*active - .085*sway*sway - .152*crouch - .076*carve + .031*hit,
-      .036 + .06*active + .084*crouch
+      -.129*sway + steer*.158,
+      .952 + (.009-.005*active)*breath - .178*active - .047*sway*sway - .116*crouch - .069*carve + .031*hit,
+      .036 + .067*active + .078*crouch
     )
     if (manual) hips.lerp(offset.set(-.043+.022*balance,.828+.016*breath,.077),manual)
     if (grind) hips.lerp(offset.set((royale ? .107 : 0)+.018*balance,royale ? .577 : makio ? .782 : .692,.059),grind)
     if (air) hips.lerp(offset.set(0,.716,.075),air)
     if (stumble) hips.lerp(offset.set(-.056,.5495,.082),stumble)
     pelvis.position.copy(hips)
-    const groundLean = -.183 - .456*active - .346*crouch + .646*hit + .074*sway*sway
+    pelvis.rotation.set(-.16*active*free, -.206*sway*free, .052*counter*free)
+    const groundLean = -.144 - .55*active - .32*crouch + .646*hit + .056*sway*sway
     torso.rotation.set(
       mix(free*groundLean - .16*manualWeight + railWeight*railLean + air*lean, -1.33, stumble),
-      mix(free*(sway*.421 - .342*steer) + air*twist + railWeight*railTurn + manualWeight*.43, .08, stumble),
-      mix(free*(sway*.156 - steer*.514) + air*(stale ? -.27 : mute ? -.084 : .13)
+      mix(free*(counter*.37 - .349*steer) + air*twist + railWeight*railTurn + manualWeight*.27, .08, stumble),
+      mix(free*(counter*.121 - steer*.48) + air*(stale ? -.27 : mute ? -.084 : tuck ? 0 : .13)
         + railWeight*(railRoll+.078*balance) + manualWeight*(.097*balance - .15*steer), -.68, stumble),
       'ZXY'
     )
     skull.rotation.set(
       mix(-.076 - .053*active - .136*crouch*free + hit*.526 - (tuck ? .73 : .098)*air, -.512, stumble),
-      mix(-.508*steer + .085*sway*free + .076*sin(time*1.8) + .27*railTurn*railWeight + twist*.58*air, -.29, stumble),
-      mix(.06*sway*free - .232*steer + hit*.27 + .39*railRoll*railWeight, -.375, stumble), 'YXZ'
+      mix(-.508*steer + .033*counter*free + .076*sin(time*1.8) + .27*railTurn*railWeight + twist*.58*air, -.29, stumble),
+      mix(.044*counter*free - .207*steer + hit*.27 + .39*railRoll*railWeight, -.375, stumble), 'YXZ'
     )
-    skull.position.set(0,.556,-.024).applyQuaternion(torso.quaternion)
+    skull.position.set(0,.548,-.024).applyQuaternion(torso.quaternion)
       .add(hips).add(offset.set(0,.102,-.019).applyQuaternion(skull.quaternion))
 
     for (const { s, thigh, shin, foot, arm, lower, hand } of legs) {
       const positive = s > 0
       const drive = s * stroke
-      const push = (.5 + drive*.5) ** 2 * stride
+      const extension = .5 + drive*.5
+      const push = extension*extension*extension * stride
       const lift = Math.max(0, -s*recover) ** 2 * stride
       const ankle = foot.position
       // Push out and back on a flat skate, then recover with the toe down.
       ankle.set(
-        s * (.144 + .425*push - .083*lift) - .09*sway,
-        .17 + .179*lift,
-        .018 + drive * .238*stride + s*(.074 - steer*.212) * (1-stride) + .113*lift
+        s * (.13 + .439*push - .136*lift) - .067*sway,
+        .17 + .136*lift,
+        .024 + drive*.231*stride + s*(.084 - steer*.216) * (1-stride) + .19*lift
       )
-      let pitch = -.513*lift, yaw = -s*(.084+.499*push) - .191*steer, roll = s*push*.215-.3*steer
+      let pitch = -.411*lift, yaw = -s*(.071+.515*push) - .21*steer, roll = s*push*.226-.28*steer
       if (manual) {
         // Pivot the planted boot about its rear wheel. Counter the raised
         // toe with the free leg trailing behind the skater's center of mass.
         pitch = mix(pitch,positive ? -.86 : .61,manual)
         yaw = mix(yaw,positive ? -.31 : 0,manual)
         roll = mix(roll,0,manual)
-        if (positive) offset.set(.234,.478+.034*balance,.417)
+        if (positive) offset.set(.263,.441+.034*balance,.438)
         else offset.set(-.045,.042+.128*cos(pitch)+.078*sin(pitch),-.104)
         ankle.lerp(offset,manual)
       }
@@ -717,7 +751,7 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
         if (mute) offset.set(positive ? .316 : -.087, positive ? -.242 : -.427, positive ? -.449 : -.317)
         else if (stale) offset.set(s*.228, positive ? -.146 : -.345, positive ? .373 : -.508)
         else if (rocket) offset.set(s*.14, -.193, -.772)
-        else if (tuck) offset.set(s*.156, -.196, -.248)
+        else if (tuck) offset.set(s*.204, -.261, -.278)
         else if (spin) offset.set(-s*.045, positive ? -.504 : -.358, s*.214)
         else offset.set(s*.198, positive ? -.32 : -.465, positive ? .234 : -.279)
         ankle.lerp(offset.add(hips), air)
@@ -737,21 +771,22 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
         mix(yaw, positive ? -.22 : -.416, stumble),
         mix(roll, 0, stumble), 'YXZ'
       )
-      start.set(.102*s, 0, 0).add(hips)
+      start.set(.102*s, 0, 0).applyQuaternion(pelvis.quaternion).add(hips)
       pole.set((.183 + push*.369)*s + .315*steer, .05, -1)
       if (grind) pole.lerp(offset.set(royale ? .96 : -.73*railTurn + s*.22, .12, -.86),grind)
       if (air) pole.lerp(offset.set((mute ? .52 : .37)*s, rocket || tuck || mute ? .98 : .15, -.69),air)
       if (stumble) pole.lerp(offset.set(positive ? .41 : -.16, positive ? .813 : -.914, -.75),stumble)
       bend(thigh, shin, start, ankle, pole, thighLength, shinLength)
 
-      start.set(s*.212, .434, -.003).applyQuaternion(torso.quaternion).add(hips)
-      const reach = Math.max(0,drive)*stride
+      start.set(s*.194, .424, -.003).applyQuaternion(torso.quaternion).add(hips)
+      const swing = s*(.903*stroke-.429*recover)
+      const reach = Math.max(0,swing)*stride
       target.set(
-        s*(.123 + .113*stride + .231*carve - .408*reach),
-        -.511 + .201*stride*drive*drive + .106*stride + .212*reach + carve*.246 - .144*steer*s,
-        -.148 - .48*stride*drive + .108*reach + .335*steer*s
+        s*(.13 + .066*stride + .235*carve - .329*reach),
+        -.502 + .119*stride*swing*swing + .072*stride + .242*reach + carve*.261 - .139*steer*s,
+        -.141 - .536*stride*swing + .19*reach + .297*steer*s
       )
-      if (crouch) target.lerp(offset.set(s*.117, -.21, .48),crouch)
+      if (crouch) target.lerp(offset.set(s*(.19+.095*carve),-.23-.09*steer*s,.438),crouch)
       if (hit) target.lerp(offset.set(s*.437, .23*s + .061*breath, -.103*s), hit)
       if (manual) target.lerp(offset.set(s*.496,.089+s*(.167*balance-.086),-.192*s),manual)
       if (grind && !(makio && positive)) {
@@ -780,11 +815,15 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
         else offset.set(-.714,.257,-.177)
         target.lerp(offset,stumble)
       }
-      pole.set(s*.734, -.318, 1)
+      pole.set(s*(.734-.3*reach*free), -.318, 1)
       if (mute && positive) pole.lerp(offset.set(1,.25,.36),air)
       bend(arm, lower, start, target, pole, armLength, forearmLength, true)
       hand.position.set(0,-forearmLength,0).applyQuaternion(lower.quaternion).add(lower.position)
       hand.quaternion.copy(lower.quaternion)
+      if (free) {
+        wristPose.set(-.27*reach*free, s*(.28*stride + .18*carve)*free, -.13*s*stride*free)
+        hand.quaternion.multiply(wrist.setFromEuler(wristPose))
+      }
       if (mute && positive) hand.quaternion.slerp(foot.quaternion,air)
       if (stumble && positive) hand.quaternion.slerp(wrist.setFromEuler(wristPose.set(1.405,-.56,.15)),stumble)
     }
@@ -797,10 +836,10 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
       // Straight interpolation can shorten a forearm during grab-to-spin
       // transitions. Solve again using the blended elbow and knee as poles.
       for (const { s, thigh, shin, foot, arm, lower, hand } of legs) {
-        start.set(.102*s,0,0).add(hips)
+        start.set(.102*s,0,0).applyQuaternion(pelvis.quaternion).add(hips)
         pole.subVectors(shin.position,start)
         bend(thigh,shin,start,foot.position,pole,thighLength,shinLength)
-        start.set(.212*s,.434,-.003).applyQuaternion(torso.quaternion).add(hips)
+        start.set(.194*s,.424,-.003).applyQuaternion(torso.quaternion).add(hips)
         pole.subVectors(lower.position,start)
         bend(arm,lower,start,hand.position,pole,armLength,forearmLength,true)
         hand.position.set(0,-forearmLength,0).applyQuaternion(lower.quaternion).add(lower.position)

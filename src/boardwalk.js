@@ -193,12 +193,106 @@ function grit(c, rand, strength, h = 2048) {
   c.restore()
 }
 
+// Break up the broad concrete with details at three scales. The wheel arcs
+// and drain covers are in metres so they follow the slab cuts at any resolution.
+function surfaceMarks(c, rand) {
+  for (let i = 0; i < 21; i++) {
+    const x = rand()*12 - 6, d = rand()*41 + 3
+    c.save()
+    c.translate(x, d)
+    c.rotate(rand()*1.2 - .6)
+    for (let j = 0; j < 3; j++) {
+      c.beginPath()
+      const u = j*.041
+      c.moveTo(u, -2)
+      c.quadraticCurveTo(u - .25, .2, u + 1.4, 1.38)
+      c.lineWidth = .028 + rand()*.047
+      c.strokeStyle = j === 1 ? '#20162228' : '#30233615'
+      c.stroke()
+    }
+    c.restore()
+  }
+  for (const [x, d] of [[-4, 14], [3.9, 35]]) {
+    c.save()
+    c.translate(x,d)
+    disk(c, '#ffca8d', .015, -.015, .395)
+    disk(c, '#302437', 0, 0, .399)
+    disk(c, '#846562', 0, 0, .367)
+    disk(c, '#453844', 0, 0, .323)
+    c.rotate(-.45)
+    for(let i = -3; i<=3; i++) {
+      const a = Math.sqrt(.08 - (.08*i)**2)
+      rect(c, '#89695c', -a, i*.08, a*2, .044)
+    }
+    c.restore()
+  }
+  for(let d = 2; d < tile; d += 12) {
+    const x = 6.21
+    rect(c, '#2c2636', x, d, .44, .87)
+    for(let j = 0; j < 14; j++) rect(c, '#735a50', x, d + j*.062, .44, .025)
+  }
+  // The few petals and flakes of palm bark that collect near the curb.
+  for (let i = 0; i < 2800; i++) {
+    const x = (i%2 ? -1 : 1) * (7.6 - rand()**3*3.6), d = rand()*tile
+    const r = .022 + rand()**2*.13
+    poly(c, '#2f233780', x, d, x + .09, d + r, x + .028, d + r*.76)
+    poly(c, i%3 ? '#884839ce' : '#f6bd75cb', x, d, x + .057, d + r, x, d + r*.85)
+  }
+}
+
+function frondShadow(c, x, d, radius) {
+  // Fill once across the entire canopy so leaves cast a single penumbra.
+  c.save()
+  c.translate(x,d)
+  c.rotate(-.62)
+  c.scale(radius,radius*.64)
+  c.beginPath()
+  for (let i = 0; i < 16; i++) {
+    c.rotate(tau/16 + .113*cos(i*7))
+    const len = 2.8 + .86*cos(i*2.4)
+    c.moveTo(0,0)
+    for (const side of [1,-1]) {
+      for(let j=0;j<=30;j++) {
+        const t = side === 1 ? j/30 : 1 - j/30
+        c.lineTo(len*t, .37*t*t + side*(j%2 ? .46 : .18)*sin(t*PI))
+      }
+    }
+  }
+  c.fillStyle = '#16193570'
+  c.fill()
+  c.restore()
+}
+
+// Low sun catches worn smooth patches, with a cooler response on the
+// shadow side. Derive the lit mask from the warm values in the baked map.
+function concrete(map) {
+  const material = new THREE.MeshBasicMaterial({map})
+  material.onBeforeCompile = shader => {
+    const varying = 'varying vec3 toEye;\n'
+    shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      toEye = cameraPosition - (modelMatrix * vec4(position, 1.)).xyz;
+    `)
+    shader.fragmentShader = varying + shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      vec3 eye = normalize(toEye);
+      float gold = smoothstep(.024, .28, diffuseColor.r - diffuseColor.b);
+      float reflection = max(dot(eye, normalize(vec3(.51,.22,.86))), 0.);
+      float textureGain = clamp(diffuseColor.g * 6., .4, 1.35);
+      diffuseColor.rgb += textureGain * pow(reflection, 14.) * gold * vec3(.43,.23,.093);
+      diffuseColor.rgb += vec3(.013,.02,.033) * (1. - gold) * (1. - eye.y);
+    `)
+  }
+  return material
+}
+
+
 function pavement(c, w, h) {
   const rand = seed(9175)
   c.save()
   c.scale(w/22, h/tile)
   c.translate(8, 0)
-  rect(c, gradient(c, -8, 0, 22, 0, ['#e59167', '#d89877', '#ad786d', '#8f696c', '#856069', '#685464', '#49303e']), -8, 0, 22, tile)
+  rect(c, gradient(c, -8, 0, 22, 0, ['#f3ac74', '#d0946c', '#b48064', '#986f64', '#806161', '#5b5262', '#302737']), -8, 0, 22, tile)
   const seam = '#462d438c', bright = '#ffe4ad9b'
   // Offset expansion cuts and little cracks leading out of the joints.
   for (let x = -7.3; x < 14; x += 4.15) {
@@ -236,6 +330,7 @@ function pavement(c, w, h) {
     rect(c, '#24183226', 0, 0, .026, .2 + rand()**2*1.4)
     c.restore()
   }
+  surfaceMarks(c, seed(298))
   for (const off of [0, tile]) {
     for (const d of leftPalms) {
       const a = d + off
@@ -245,9 +340,10 @@ function pavement(c, w, h) {
         poly(c, '#211e478a', -7.21, a + .4, -4.59, a - 3.52, -4.59, a + length - 3.92, -7.21, a + length)
         rect(c, '#321f4091', -7.27, a, .15, length)
       }
-      const crown = 15 + rand()*4
+      const crown = (d === 22 ? .5 : d === 41 ? 5.1 : 12) + rand()*1.6
       const dy = 1.35 + rand()*.18
-      poly(c, '#241a4388', -7.49, a - .54, crown, a - dy*(crown + 7) - .35, crown, a - dy*(crown + 7) + .35, -7.49, a + .54)
+      frondShadow(c, crown, a - dy*(crown + 7), 1.3)
+      poly(c, '#16193596', -7.49, a - .54, crown, a - dy*(crown + 7) - .35, crown, a - dy*(crown + 7) + .35, -7.49, a + .54)
       poly(c, '#3223412c', -7.49, a - .66, crown, a - dy*(crown + 7) - .45, crown, a - dy*(crown + 7) + .45, -7.49, a + .66)
     }
     for (const d of rightPalms) {
@@ -257,7 +353,7 @@ function pavement(c, w, h) {
     }
   }
   c.restore()
-  grit(c, rand, .79)
+  grit(c, rand, .96)
 }
 
 const shops = [
@@ -340,7 +436,7 @@ function shopAtlas(c) {
       const glass = gradient(c, x, 240, 0, 225, ['#201424', lamp ? '#914531' : '#633836', '#392839', '#19172d'])
       rect(c, glass, x, 233, 94, 229)
       if (lamp) {
-        glow(c, '#ff830fcc', x + 46, 311, 124)
+        glow(c, '#ff8f27e8', x + 46, 311, 124)
         rect(c, '#ffc05b', x + 8, 292, 77, 4)
         rect(c, '#fff6bb', x + 21, 293, 49, 2)
       }
@@ -357,7 +453,7 @@ function shopAtlas(c) {
       poly(c, '#fae8ae29', x + 9, 426, x + 68, 259, x + 81, 259, x + 22, 426)
       rect(c, '#eda260bb', x - 4, 251, 2, 210)
       rect(c, '#2c2031', x, 309, 94, 5)
-      if (lamp) glow(c, '#ffaf379e', x + 46, 304, 35)
+      if (lamp) glow(c, '#ffbd43c8', x + 46, 304, 35)
     }
     if (i === 1) {
       // The pet wash is one of the few stores that remembers the local crew.
@@ -477,7 +573,7 @@ function palm(m, atlas, x, d, h, rand) {
       const s = i/8, t = (i + 1)/8
       const light = rim[j]
       atlas.mapped(point(j, s), point(j + 1, s), point(j + 1, t), point(j, t),
-        [1027 + j*101, 519, 101, 497], light)
+        [1027 + ((j+i*3)%10)*101, 519, 101, 497], light)
     }
     // A narrow rim catches the low sun on the edge of the bark.
     const from = i/8, to = (i + 1)/8
@@ -498,10 +594,10 @@ function palm(m, atlas, x, d, h, rand) {
     const reach = (2.45 + rand()*1.18)*(1 - .47*rising**3)
     const lift = 1.1 + rising*1.7 + rand()*.52
     const fall = 2.71 - 1.99*rising + rand()*.57
-    const color = (side < 0 ? ['#392338', '#422841', '#463848', '#564040', '#61553c'] :
-      ['#30232e', '#373333', '#494133', '#615535', '#81703a'])[Math.floor(i/4)]
+    const color = (side < 0 ? ['#251c32', '#302537', '#3a3736', '#52502e', '#77712c'] :
+      ['#221d2b', '#252735', '#383c2b', '#5f5c2a', '#939239'])[Math.floor(i/4)]
     const edge = u < -.67 ? (side < 0 ? '#ce5e23' : '#ffbf40') :
-      ['#51363f', '#584339', '#5d592c', '#3e3435'][i%4]
+      ['#523e34', '#756236', '#82731b', '#48462f'][i%4]
     const blade = (t, s) => {
       const forward = t*reach
       const sideways = s*.67*(1 - .45*t)
@@ -529,18 +625,41 @@ function store(m, shopsMesh, atlas, d, index, rand) {
     if (j === 4 || index === 6) continue
     m.box(x - .103, h*.271, d - 4.76 + j*1.19, .13, h*.448, .055, black, '#613235', peach)
   }
-  // Striped fabric canopy above each bank of windows.
-  const n = 24, low = h*.484, high = h*.588
+  // Striped canvas shades at the surf shop and cafe. The gym and sponsor
+  // stores get deep steel overhangs with recesses for their strip lights.
+  const fabric = [0, 3, 4].includes(index)
+  const n = fabric ? 16 : 4, low = h*.485, high = h*(fabric ? .586 : .505)
+  const e = x - (fabric ? 1.75 : index%2 ? 1.22 : .63)
+  const paint = [accent, '#107779', '#292231', accent, accent, '#2b384c', '#272138', '#614362'][index]
   for (let i = 0; i < n; i++) {
-    const z = d - 4.96 + i*9.92/n, next = z + 9.92/n, e = x - 1.46
-    const face = i%2 ? '#ffd19a' : accent
-    m.face([e, low, z], [e, low, next], [x - .04, high, next], [x - .04, high, z], face, '#823e3e')
+    const z = d - 4.96 + i*9.92/n, next = z + 9.92/n
+    const face = fabric && i%2 ? '#ffe1a6' : paint
+    m.face([e, low, z], [e, low, next], [x - .04, high, next], [x - .04, high, z], face, '#66343b')
     m.face([e, low - .22, z], [e, low - .22, next], [e, low, next], [e, low, z], face)
-    m.triangle([e, low - .22, z], [e, low - .22, next], [e, low - .29, (z + next)/2], face)
+    if (fabric) {
+      m.triangle([e, low - .22, z], [e, low - .22, next], [e, low - .29, (z + next)/2], face)
+    } else {
+      m.box(e - .01, low - .17, (z + next)/2, .036, .055, 2.41, paint, index%3 ? '#ffd46c' : '#fc745a')
+    }
   }
   for (const s of [-1, 1]) {
-    m.pole([x - .05, low - .4, d + s*4.71], [x - 1.4, low, d + s*4.71], .032, '#ab6b52', purple)
+    m.pole([x - .05, low - .4, d + s*4.71], [e, low, d + s*4.71], .032, '#ab6b52', purple)
   }
+  // Double-sided projecting signs are legible from either travel direction.
+  if ([1, 3, 5, 7].includes(index)) {
+    const z = d - 5.18, top = h - .63
+    m.box(x - 1.42, top - .48, z, 2.68, 1.07, .158, purple, paint, '#ffc378')
+    const decal = [(index%2)*1024 + 62, Math.floor(index/2)*512 + 31, 882, 166]
+    for (const s of [-1, 1]) {
+      const face = z - s*.084, l = x - 1.42 - 1.29*s, r = x - 1.42 + 1.29*s
+      shopsMesh.mapped([l, top - .95, face], [r, top - .95, face], [r, top, face], [l, top, face], decal)
+    }
+    for (let j = 0; j < 8; j++) {
+      m.box(x - 2.67 + j*.35, top + .065, z, .065, .065, .195, '#ffedab')
+    }
+    m.pole([x - 2.34, top, z], [x, h, z], .042, '#dca374', purple)
+  }
+
   const y = h + .4
   m.box(x + 1, y, d, 1.36, .79, 2.35, '#714551', '#ae7163', peach)
   for (let j = 0; j < 3; j++) m.box(x + .26, y - .21 + j*.2, d, .06, .1, 2, purple, '#513744')
@@ -582,51 +701,70 @@ function store(m, shopsMesh, atlas, d, index, rand) {
     [1171, 6, 151, 499])
 }
 
-function crowd(m, x, d, rand) {
+function crowd(m, x, d, rand, seated = false) {
   const side = Math.sign(x)
-  const shirt = ['#653245', '#ad7467', '#251c2c', '#ab6745', '#2f2738', '#71505a'][Math.floor(rand()*6)]
-  const skin = ['#a95738', '#6e3532', '#9f563e'][Math.floor(rand()*3)]
-  const pants = ['#4d3647', '#302331', '#53445b'][Math.floor(rand()*3)]
+  const shirt = ['#1a6470', '#c58e6d', '#1d202e', '#d37a28', '#aa3b3b', '#443b56'][Math.floor(rand()*6)]
+  const skin = ['#d28455', '#884933', '#b36146'][Math.floor(rand()*3)]
+  const pants = ['#39425a', '#261e30', '#674951'][Math.floor(rand()*3)]
   const h = .89 + .143*rand()
-  const pt = (u, v, w) => [x + u*side, v*h, d + w]
+  const drop = seated ? .88*h - .63 : 0
+  const lean = seated ? .19 : .068*sin(d*34)
+  const pt = (u, v, w) => [x + (u - lean*Math.max(0,v - .88))*side, v*h - drop, d + w]
+  const hair = ['#211827','#36222a','#67322a','#ce8344'][Math.floor(Math.abs(d*7)%4)]
+  const cheer = !seated && sin(d*8.1) > .58
+  const shorts = sin(d*6.7) < -.05
   const torso = pt(-.06, 1.4, 0)
   const relaxed = sin(d*4) > 0
-  // Short shadows bring the spectators' feet into contact with the pavement.
-  const shadow = (u, w) => pt(side*u, .014, w)
-  for (const j of [-1, 1]) {
-    const s = j*.145
-    m.face(shadow(-.081, s), shadow(.078, s), shadow(1.11, s - 1.21), shadow(.89, s - 1.21), '#4a3344')
-  }
-  m.face(shadow(.83, -1.16), shadow(1.17, -1.16), shadow(1.78, -2.01), shadow(1.39, -2.07), '#483343', '#644558')
-  m.oval(x + 1.63, .016, d - 2.13, .117, .207, '#674755')
-  m.oval(x, .017, d, .25, .34, '#392432')
+  // Cast the actual standing, seated or cheering pose onto the paving.
+  const shadow = ([a,b,c],w) => [a + 1.18*b + w, .012, c - .95*b + w]
+  const cast = (p, q, r) => m.face(shadow(p,-r), shadow(p,r), shadow(q,r), shadow(q,-r), '#493346')
+  const head = shadow(pt(-.1, 1.61, 0),0)
+  m.oval(head[0], .014, head[2], .147, .164, '#50374b', 7)
+  cast(pt(0,.82,0),torso,.164)
+  cast(torso,pt(-.1,1.64,0),.072)
   for (const s of [-1, 1]) {
     const hip = pt(0, .88, s*.096)
-    const knee = pt(s*.062, .52, s*.125)
-    const foot = pt(s*.107, .11, s*.17)
+    const knee = seated ? [x - side*.375,.58,d + s*.177] : pt(s*.062, .52, s*.125)
+    const foot = seated ? [x - side*(.34 + s*.08),.11,d + s*.181] : pt(s*.107, .11, s*.17)
+    cast(hip,knee,.081)
+    cast(knee,foot,.066)
+    m.oval(foot[0], .017, foot[2], .17, .091, '#392432', 6)
     m.pole(hip, knee, .115, pants, black, .113, 6)
-    m.pole(knee, foot, .114, pants, black, .091, 6)
-    m.pole(pt(s*.107 + .068, .084, s*.17), pt(s*.107 - .19, .074, s*.17), .081, '#5b3a3d', black, .053)
+    if (shorts) {
+      m.pole(knee, foot, .071, skin, '#492833', .047)
+      m.pole(foot,[foot[0],.21,foot[2]],.064,'#b99780','#59444f')
+    } else m.pole(knee, foot, .114, pants, black, .091, 6)
+    m.pole([foot[0] + .068*side, .084, foot[2]], [foot[0] - .19*side, .074, foot[2]], .081, '#795447', black, .053)
     m.box(foot[0] - .077*side, .038, foot[2], .27, .04, .126, '#9c6d63', '#754a42')
     const deltoid = pt(-.048, 1.4, .17*s)
-    const elbow = pt(relaxed ? .023 : -.097, 1.13, s*.235)
+    const elbow = cheer ? pt(-.14, 1.57, s*.4) : pt(relaxed && !seated ? .023 : -.097, 1.13, s*.235)
     m.pole(deltoid, elbow, .088, shirt, purple, .077)
     const reach = rand()*.045
-    const hand = relaxed ? pt(-.118, .88 + reach, .153*s) : pt(-.287, 1.21 + reach, -.095*s)
+    const hand = cheer ? pt(-.21, 1.91 + reach, s*.34) : seated ? pt(-.35,.89,.16*s) : relaxed ? pt(-.118, .88 + reach, .153*s) : pt(-.287, 1.21 + reach, -.095*s)
+    cast(deltoid,elbow,.067)
+    cast(elbow,hand,.045)
     m.pole(elbow, hand, .057, skin, '#562d33', .033)
     m.pole(hand, [hand[0], hand[1] - .07, hand[2]], .043, skin, purple, .033)
   }
-  m.pole(pt(0, .83, 0), torso, .199, shirt, '#412938', .218, 8)
+  m.pole(pt(0, .83, 0), torso, .199, shirt, '#281f32', .218, 8)
+  if (cos(d*7) < .54) {
+    m.pole(pt(-.001, .88, 0), pt(-.008, .922, 0), .205, '#ddad76', '#604243', .208, 8)
+  }
   m.pole(torso, pt(-.045, 1.48, 0), .218, shirt, '#523133', .093, 8)
   m.pole(pt(-.038, 1.445, 0), pt(-.077, 1.566, 0), .065, skin)
   m.pole(pt(-.128, 1.514, 0), pt(-.061, 1.69, 0), .069, skin, '#572c30', .108, 8)
-  m.pole(pt(-.065, 1.63, 0), pt(-.058, 1.757, 0), .116, black, '#23182a', .089, 8)
-  m.oval(x - .058*side, 1.758*h, d, .09, .09, black)
-  m.box(x - .138*side, 1.613*h, d, .07, .039, .183, black, '#1d1a27')
-  m.box(x - .077*side, 1.619*h, d, .1, .017, .195, black)
-  m.box(x - .178*side, 1.59*h, d, .041, .042, .029, skin)
-  if (d%3 < 1) m.box(x - .19*side, 1.194*h, d, .032, .153, .179, '#8e503e', '#d3a178')
-  if (rand() < .7) m.oval(x - .159*side, 1.685*h, d, .123, .104, shirt)
+  const cap = rand() < .55
+  m.pole(pt(-.065, 1.63, 0), pt(-.058, 1.757, 0), .119, cap ? shirt : hair, '#23182a', .089, 8)
+  const [hx, hy] = pt(-.058,1.757,0)
+  m.oval(hx, hy, d, .09, .09, cap ? shirt : hair)
+  if (cap) m.oval(hx - .107*side, hy - .079, d, .131, .103, shirt)
+  else if (sin(d) > 0) m.pole(pt(.018,1.68,0), pt(.045,1.32,0),.096,hair,black,.115)
+  if (cos(d*2) < .63) {
+    m.box(hx - .08*side, hy - .143, d, .07, .041, .194, black, '#1d1a27')
+    m.box(hx, hy - .139, d, .112, .017, .216, black)
+  }
+  m.box(hx - .123*side, hy - .162, d, .041, .042, .031, skin)
+  if (d%3 < 1) m.box(...pt(-.253,1.194,0), .032, .153, .179, '#8e503e', '#d3a178')
 }
 
 function lifeguard(m, x, d) {
@@ -690,7 +828,7 @@ function beachBlock(start, base, shopMat, coastMat) {
     m.oval(7.5, .01, d, .65, .68, '#3a2432')
     palm(m, atlas, 7.5, d, 8.3 + rand()*3.16, rand)
   }
-  if (n%3 === 0) lifeguard(m, -12.55, start + 27)
+  if (n%3 === 0) lifeguard(m, -12.55, start + 29)
   const side = n%2 ? -1 : 1
   for (let i = 0; i < 3; i++) crowd(m, 8.45 + rand()*.73, start + 10.1 + i*.86, rand)
   for (let i = 0; i < 2; i++) crowd(m, side < 0 ? -6.73 : 8.42, start + 35 + i*1.04, rand)
@@ -699,15 +837,25 @@ function beachBlock(start, base, shopMat, coastMat) {
     crowd(m, -6.63, start + 8.08, rand)
   }
   if (n%2 === 0) {
-    const x = -22 - rand()*18, d = start + 35
+    const x = -22 - rand()*18, d = start + 46
     m.pole([x, -.38, d], [x, 4.32, d], .043, peach, purple)
     m.triangle([x, 4.21, d], [x, .12, d], [x - 1.76, .14, d + .34], '#ec9363', '#8c5350')
     m.triangle([x, 3.71, d], [x, .29, d], [x + 1.26, .16, d], sun, '#905e5c')
     m.box(x, -.27, d, 3.8, .37, .97, purple, '#873d43', sun)
   }
-  const group = new THREE.Group()
-  group.add(m.build(base), art.build(shopMat), atlas.build(coastMat))
-  return { start, group }
+  // Keep near details at the tail of the index buffer. Far blocks can then
+  // skip them without more materials, geometry allocations or draw calls.
+  const distant = m.indices.length
+  const spectators = seed(5051 + start)
+  for (const d of [4.82, 5.72, 23.72, 24.58, 43.85]) {
+    crowd(m, -6.97, start + d, spectators, true)
+  }
+  for (const d of [17.42, 18.39, 25.51, 44.31, 45.29]) {
+    crowd(m, 7.05 + spectators()*.82, start + d, spectators)
+  }
+  const group = new THREE.Group(), scenery = m.build(base)
+  group.add(scenery, art.build(shopMat), atlas.build(coastMat))
+  return { start, group, distant, geometry:scenery.geometry }
 }
 
 // Low-angle sunlight breaks up on moving bands of water. Calculate it in
@@ -740,18 +888,26 @@ function ocean(length) {
         vec2 v=wp.xz-cameraPosition.xz;
         float d=length(v);
         float h=seconds;
-        vec2 p = vec2(wp.x-.67*wp.z, wp.z+.67*wp.x);
-        float n=noise(p*vec2(.52,.83)+vec2(.18*h,.58*h))*.63+
-                noise(p*vec2(1.43,1.75)+vec2(-.15*h,1.1*h))*.37;
-        float line=abs(dot(normalize(vec2(v.x,-abs(v.y))),vec2(.832,-.555)));
+        vec2 p = vec2(wp.x-.595*wp.z, wp.z+.595*wp.x);
+        // Fade frequencies smaller than a pixel when looking along the sea.
+        float footprint = length(fwidth(p));
+        float swell = noise(p*vec2(.24,.62)+vec2(.13*h,.39*h));
+        p.y += .49*swell;
+        float ripples = noise(p*vec2(.57,1.68)+vec2(-.15*h,1.1*h));
+        float n = mix(swell,ripples,.47*(1.-smoothstep(.23,.96,footprint)));
+        n = mix(n,.48,.52*smoothstep(.65,2.,footprint));
+        float line=abs(dot(normalize(vec2(v.x,-abs(v.y))),vec2(.86,-.51)));
         float glow=exp(-line*17.);
         float foam=smoothstep(.28,.48,sin(wp.x*3.8-h*2.2+noise(wp.xz*.46)*4.)*.22+n*.57);
         float shore=smoothstep(-20.,-15.,wp.x);
-        vec3 color=mix(vec3(.061,.047,.108),vec3(.302,.105,.183),n*.86);
-        color+=glow*vec3(.61,.113,.031);
-        color+=smoothstep(.57,.65,n)*vec3(1.,.54,.27)*(.063+glow*2.43);
+        vec3 color=mix(vec3(.017,.053,.106),vec3(.225,.203,.31),n*.83);
+        float detail = 1. - smoothstep(.085,.53,footprint);
+        float chop = mix(n,noise(p*vec2(1.05,4.84) + vec2(-.65*h,1.8*h)),detail);
+        color += vec3(.123,.055,.074) * smoothstep(.08,.92,chop);
+        color+=glow*vec3(.65,.159,.051);
+        color+=smoothstep(.55,.73,.73*n+.27*chop)*vec3(1.,.54,.27)*(.063+glow*2.43);
         color+=smoothstep(.48,.68,n)*vec3(.71,.214,.056)*glow*1.3;
-        color+=foam*shore*vec3(.8,.34,.26);
+        color+=foam*shore*vec3(.86,.59,.38)*(.65+chop);
         float alpha=1.-smoothstep(72.,155.,d);
         gl_FragColor=vec4(color,alpha);
         #include <colorspace_fragment>
@@ -766,7 +922,7 @@ function ocean(length) {
 
 function pier(base) {
   const m = new Block(), wheel = new Block()
-  const x = -72.4, y = 8.7
+  const x = -67, y = 10.2
   const timber = '#522d3b', warm = '#aa553c'
   m.box(-57, .91, 0, 81, .389, 3.4, timber, '#7e453e', peach)
   for (let j = 0; j <= 42; j++) {
@@ -792,11 +948,12 @@ function pier(base) {
       wheel.pole(pt(i, 0), pt(i, 5.6), .041, timber, warm, .041, 3)
       const [u, v] = pt(i, 6.28)
       wheel.box(u, v, -.03, .59, .39, .39, timber, black, peach)
-      wheel.box(u, v, -.25, .27, .16, .041, warm)
+      wheel.box(u, v, -.25, .37, .24, .041, i%4 ? '#ffa383' : '#fff6b2')
     }
   }
   wheel.box(0, 0, -.21, .88, .88, .55, warm, timber, sun)
   const mesh = wheel.build(base)
+  mesh.scale.setScalar(1.28)
   mesh.position.set(x, y, 0)
   const group = new THREE.Group()
   group.add(m.build(base), mesh)
@@ -809,14 +966,14 @@ export function buildBoardwalk(scene, length) {
   const shopMat = new THREE.MeshBasicMaterial({ ...mat, map: paint(2048, 2048, shopAtlas) })
   const coastMat = new THREE.MeshBasicMaterial({ ...mat, map: paint(2048, 2048, coastAtlas), alphaTest: .32 })
   scene.background = new THREE.Color('#f4a27e')
-  scene.fog = new THREE.FogExp2('#dfa286', .0081)
+  scene.fog = new THREE.FogExp2('#d2a194', .0093)
   const road = paint(1024, 2048, pavement)
   const depth = Math.ceil((length + 480)/tile)*tile
   road.wrapT = THREE.RepeatWrapping
   road.repeat.y = -depth/tile
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(22, depth),
-    new THREE.MeshBasicMaterial({ map: road })
+    concrete(road)
   )
   ground.rotation.x = -PI/2
   ground.position.set(3, 0, 240 - depth*.5)
@@ -826,13 +983,33 @@ export function buildBoardwalk(scene, length) {
     scene.add(block.group)
     blocks.push(block)
   }
+  // The coastal hills sit behind the far end of the street, fading into
+  // the same warm haze as the last row of palms.
+  const coast = new Block()
+  for (let i = 0; i < 2; i++) {
+    const z = 224 - i*9
+    const height = x => THREE.MathUtils.smoothstep(x,-66,6) *
+      (19 - i*6 + 5*sin(x*.083+i) + 2*sin(x*.24) + sin(x*1.22+i) + .42*cos(x*4))
+    const crest = i ? '#b8837a' : '#cc8c7b'
+    for (let x = -66; x < 109; x++) {
+      coast.face([x,-1,z],[x+1,-1,z],[x+1,height(x+1),z],[x,height(x),z],'#d2a194',crest)
+    }
+  }
+  const hills = coast.build(new THREE.MeshBasicMaterial({ ...mat, fog:false }))
+  scene.add(hills)
   const water = ocean(length)
   const fair = pier(base)
   scene.add(ground, water, fair.group)
   function update(time, distance, direction = 0) {
-    const near = distance - (direction > 0 ? 13 : 183)
-    const far = distance + (direction < 0 ? 13 : 183)
-    for (const { start, group } of blocks) group.visible = start < far && start + tile > near
+    const near = distance - (direction > 0 ? 13 : 160)
+    const far = distance + (direction < 0 ? 13 : 160)
+    for (const { start, group, distant, geometry } of blocks) {
+      group.visible = start < far && start + tile > near
+      if (!group.visible) continue
+      const detailed = Math.abs(start + tile*.5 - distance) < 101
+      geometry.setDrawRange(0, detailed ? geometry.index.count : distant)
+    }
+    hills.position.z = -distance
     water.material.uniforms.seconds.value = time
     const pierDistance = distance < 288 ? 87 : 489
     fair.group.position.z = -pierDistance

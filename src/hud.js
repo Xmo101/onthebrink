@@ -79,25 +79,35 @@ export class HUD {
     this.run = run
     this.message = ''
     this.until = this.tapeUntil = 0
-    const { vert, index, free, cruise, park } = run
+    const { vert, index, free, cruise, park, stage } = run
+    const target = !free && (park || vert || index === 0) ? stage.target : null
+    const event = free ? 'Free skate' : run.trial ? 'Downhill run' : stage.event
     const checkpoint = park ? icon('star') : vert ? icon('bolt') : index === 0 ? icon('skate') : icon('flag')
     this.el.innerHTML = `
       <div class="wash"></div>
       <div class="readout">
-        <div class="score"><span>SCORE</span> <strong></strong></div>
+        <div class="event">${icon('skate')}${event}</div>
+        <div class="location">
+          <strong>${stage.name}</strong>
+          ${free ? '' : '<span>' + stage.goal + '</span>'}
+        </div>
+        <div class="score"><strong></strong><span>${target ? '/ ' + fmt(target) : 'PTS'}</span></div>
+      </div>
+      <div class="clock">
         <div class="task">${checkpoint}<b></b></div>
+        <div class="time"></div>
+        ${(vert || park) && free ? '' : '<div class="track"><div></div><i></i><i></i></div>'}
       </div>
-      <div class="clock ${run.rivals.length ? 'race' : ''}"><div class="time"></div>
-        ${vert || park ? '' : '<div class="track"><div></div><i></i><i></i></div>'}
-      </div>
-      <div class="speed"><strong></strong><span>MPH</span><div class="gauge"><div></div></div></div>
+      <div class="speed"><strong></strong><span>MPH</span></div>
       ${park ? map(run) : ''}
       <div class="energy"></div>
-      <div class="balance"><b>Wheelie</b><i></i><span>Jump or release</span></div>
       <div class="found-tape"></div>
-      <div class="notice"></div>
-      <div class="callout"></div>
-      <div class="combo"></div>
+      <div class="feedback">
+        <div class="balance"><b>Wheelie</b><i></i><span>Jump or release</span></div>
+        <div class="callout"></div>
+        <div class="notice"></div>
+        <div class="combo"><span></span><strong></strong></div>
+      </div>
       <div class="hotkeys">
         ${vert ? '' : '<span><kbd>←</kbd><kbd>→</kbd> Steer &nbsp; <kbd>↑</kbd> Push <kbd>↓</kbd> Brake</span>'}
         ${cruise ? '<span><kbd>R</kbd> Turn</span>' : ''}
@@ -115,15 +125,12 @@ export class HUD {
         ${vert ? '' : control('link','Link','Hold to link tricks')}
         ${control('jump',vert ? 'Pump' : 'Jump')}
       </div>
-      <div class="intro">
-        <strong></strong>
-        <span>${free ? run.stage.name : run.stage.goal}</span>
-      </div>`
+      <div class="intro"><strong></strong></div>`
     this.pips = [...this.el.querySelectorAll('.track i')]
     this.pips.forEach((pip,i) => pip.hidden = !run.rivals[i])
     this.paws = [...this.el.querySelectorAll('.radar circle')]
     this.refs = {}
-    for (const selector of ['.score strong','.task b','.time','.track div','.track i','.speed strong','.gauge div','.notice','.found-tape','.hotkeys','.combo','.intro','.intro strong','.intro span','.wash','.callout','.energy','.balance','.balance i','.radar path']) {
+    for (const selector of ['.score strong','.task b','.time','.track div','.readout','.speed strong','.notice','.found-tape','.hotkeys','.combo','.combo span','.combo strong','.intro','.intro strong','.wash','.callout','.energy','.balance','.balance i','.radar path']) {
       this.refs[selector] = this.el.querySelector(selector)
     }
   }
@@ -156,37 +163,38 @@ export class HUD {
 
   draw(countdown) {
     const r = this.run, e = this.refs
-    const goal = r.stage.target || 0
     const limit = r.vert || r.park ? r.stage.seconds : r.hill || (r.index === 2 && r.sponsored) ? r.stage.limit : 0
     const seconds = limit && !r.free ? Math.max(0, Math.ceil(limit - (r.finish ?? r.time))) : r.time
     text(e['.time'], pad(seconds / 60) + ':' + pad(seconds % 60))
     text(e['.score strong'],fmt(r.score))
+    e['.readout'].classList.toggle('rolling', r.time >= 2 || !!r.score || !!r.pending)
+    e['.time'].classList.toggle('urgent', !!limit && !r.free && seconds <= 10)
     let task
-    if (r.trial) task = 'Beat ' + r.stage.limit + ' seconds'
-    else if (r.park) task = 'Paws ' + r.pawCount + '/5' + (r.free ? '' : '  •  ' + fmt(goal))
-    else if (r.index === 0) task = r.free ? 'Free skate' : 'Grind ' + Math.min(2,r.grinds) + '/2  •  ' + fmt(goal)
+    if (r.trial) task = fmt(Math.max(0,r.stage.length - r.d)) + ' m to pier'
+    else if (r.park) task = 'Paws ' + r.pawCount + '/' + r.paws.length
+    else if (r.index === 0) task = r.free ? 'Free skate' : 'Rails ' + Math.min(2,r.grinds) + '/2'
     else if (r.index === 1) task = ['1st','2nd','3rd'][r.place-1] + ' / 3'
     else if (r.index === 2) task = r.sponsored ? 'Time trial' : r.cleared + ' / ' + (r.free ? 8 : 6) + ' clear'
-    else task = r.free ? 'Free skate' : 'Calls ' + Math.min(4,r.callCount) + '/4  •  ' + fmt(goal)
+    else task = r.free ? 'Free skate' : 'Calls ' + Math.min(4,r.callCount) + '/4'
     text(e['.task b'], task)
     e['.task b'].parentElement.classList.toggle('completed', !r.free && r.index !== 1 && r.metGoal())
     e['.found-tape'].hidden = this.tapeUntil < r.time || !this.tapeUntil
-    e['.hotkeys'].classList.toggle('faded',r.time > 8)
+    e['.hotkeys'].classList.toggle('faded', r.time > 7 || !!r.pending || !!this.until)
     if (r.park) {
       e['.radar path'].setAttribute('transform', 'translate('+r.x+' '+(-r.d)+') rotate('+r.angle*180/Math.PI+')')
       this.paws.forEach((pip,i) => pip.style.display = r.paws[i].used ? 'none' : '')
-    } else if (!r.vert) {
-      e['.track div'].style.transform = 'scaleX('+clamp(r.d/r.stage.length)+')'
+    }
+    if (e['.track div']) {
+      const progress = r.vert || r.park ? 1 - r.time / limit : r.d / r.stage.length
+      e['.track div'].style.transform = 'scaleX('+clamp(progress)+')'
       this.pips.forEach((pip,i) => {
         if (!pip.hidden) pip.style.left = (clamp(r.rivals[i].d / r.stage.length)*100) + '%'
       })
     }
     text(e['.speed strong'],String(Math.round(r.speed * 2.237)))
-    e['.gauge div'].style.transform = 'scaleX(' + clamp(r.speed / 25) + ')'
     e['.intro'].hidden = countdown < -.6
     if (countdown > -.6) {
       text(e['.intro strong'],countdown <= 0 ? 'Go!' : String(Math.ceil(countdown)))
-      e['.intro span'].hidden = countdown <= 0
     }
     const wash = 'wash' + (r.rush ? ' rushing' : r.boost ? ' boosted' : r.hit > .6 ? ' hurt' : '')
     if (e['.wash'].className !== wash) e['.wash'].className = wash
@@ -198,9 +206,13 @@ export class HUD {
       energy = r.call.map(k => r.airTricks.includes(k) && r.playerAir ? '✓' : labels[k]).join(' + ')
     }
     text(e['.energy'], energy)
-    const line = r.combo.length > 3 ? '… + ' + r.combo.slice(-2).join(' + ') : r.combo.join(' + ')
-    const mult = r.multiplier > 1 ? ' ×' + r.multiplier : ''
-    text(e['.combo'], r.pending ? line + '   ' + fmt(r.raw) + mult : '')
+    e['.combo'].hidden = !r.pending
+    if (r.pending) {
+      const line = r.combo.length > 3 ? '… + ' + r.combo.slice(-2).join(' + ') : r.combo.join(' + ')
+      const mult = r.multiplier > 1 ? ' ×' + r.multiplier : ''
+      text(e['.combo span'], line)
+      text(e['.combo strong'], fmt(r.raw) + mult)
+    }
     text(e['.notice'], r.time < this.until && !r.pending ? this.message : '')
     const hint = r.manual ? '' :
       r.park && r.speed < 4 && !r.playerAir ? (this.touch.matches ? 'Slide on the bolt to skate' : 'Hold ↑ to skate') :
@@ -213,6 +225,5 @@ export class HUD {
       r.hill && r.index === 0 && r.grinds < 2 && r.time > 5 && !r.grind && !r.playerAir ? 'Line up with a rail to grind!' :
       r.index === 1 && r.time > 2 && r.time < 4 && r.speed < 15 ? 'Hold accelerate!' : ''
     text(e['.callout'], (r.grind || !r.pending && r.time >= this.until) && countdown < -.45 ? hint : '')
-    e['.callout'].classList.toggle('over-line', !!r.pending)
   }
 }

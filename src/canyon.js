@@ -115,8 +115,8 @@ function asphalt(c, w, h, rand) {
   c.translate(8, 0)
   const rect = (color, x, y, dx, dy) => { c.fillStyle = color; c.fillRect(x,y,dx,dy) }
   const gradient = c.createLinearGradient(-8,0,8,0)
-  for (const [at, color] of [[0,'#714b58'],[.1,'#ac7d76'],[.22,'#d9a17a'],[.42,'#a17970'],
-    [.72,'#906a6a'],[.93,'#705765'],[1,'#473545']]) gradient.addColorStop(at, color)
+  for (const [at, color] of [[0,'#654550'],[.1,'#a77660'],[.22,'#bd8968'],[.42,'#845f58'],
+    [.72,'#705768'],[.93,'#554d60'],[1,'#372b41']]) gradient.addColorStop(at, color)
   rect(gradient,-8,0,16,64)
   for (let i = 0; i < 300; i++) {
     const x = (i%2 ? 1 : -1) * (1.45 + rand()*.66 + (i%4 > 1 ? 2.3 : 0))
@@ -162,7 +162,7 @@ function asphalt(c, w, h, rand) {
   }
   // Paint each tree shadow into one silhouette to avoid dark seams where
   // the leaves overlap. Repeated with the same trunk positions each block.
-  const shade = '#29224b88'
+  const shade = '#141736ac'
   rect(shade,-7,0,1.22,64)
   for (let d = 0; d < 64; d += 4) rect(shade,-6.55,d,.93,.17)
   for (let d of [14,40]) {
@@ -196,7 +196,7 @@ function asphalt(c, w, h, rand) {
     c.restore()
   }
   c.restore()
-  weather(c,w,h,rand,.77)
+  weather(c,w,h,rand,.87)
 }
 
 function sandstone(c, w, h, rand) {
@@ -213,7 +213,40 @@ function sandstone(c, w, h, rand) {
     c.fillStyle = k%4 ? '#45294c2b' : '#fff9be52'
     c.fill()
   }
-  weather(c,w,h,rand,1.42)
+  // Weathered strata. The shadow below each ledge is broken by recessed
+  // vertical clefts and the thin, pale rim where the sun catches the stone.
+  for(let layer = 0; layer < 21; layer++) {
+    const y = (layer + rand()*.65)*h/21
+    const edge = x => y + 3.4*sin(x*.047+layer) + 6*cos(x*.024) + 2*sin(x*.16)
+    for(let x=-32; x<w; x+=13) {
+      const top = edge(x), next = edge(x+13), fall = 1 + rand()**2*7
+      c.beginPath()
+      c.moveTo(x,top)
+      c.lineTo(x+14,next)
+      c.lineTo(x+14,next+fall)
+      c.lineTo(x,top+fall*1.5)
+      c.fillStyle = layer%3 ? '#2e192537' : '#38213860'
+      c.fill()
+      c.strokeStyle='#fff5c264'
+      c.lineWidth = .6 + rand()*1.3
+      c.beginPath()
+      c.moveTo(x,top-1)
+      c.lineTo(x+14,next-1)
+      c.stroke()
+    }
+  }
+  for(let i=0;i<65;i++) {
+    const x = rand()*w, y = rand()*h
+    const side = i%2 ? -1 : 1
+    c.beginPath()
+    c.moveTo(x,y)
+    for(let j=0; j<9; j++) c.lineTo(x + j*side*2 + rand()*7,y+j*8)
+    c.strokeStyle = '#2b202b55'
+    c.lineWidth = 1.2 + rand()**2*4
+    c.stroke()
+  }
+
+  weather(c,w,h,rand,1.18)
 }
 
 function foliage(c,w,h,rand) {
@@ -354,7 +387,7 @@ function chevron(m,x,d,dir) {
 }
 
 function shoulder(m,d) {
-  m.box(-7.19,.025,d+1,.94,.25,2,'#795347','#644857','#dd996d')
+  m.box(-7.19,.025,d+1,.94,.25,2,'#795347','#644857','#a6735a')
   // Rolled steel guardrail, sunset glints along the two ridges.
   const profile = [[-6.91,.44],[-6.71,.52],[-6.71,.58],[-6.82,.65],[-6.71,.74],[-6.71,.81],[-6.91,.88]]
   const bands = ['#514457','#997672','#d7b6ac','#513c4a','#98818d','#ffe1a4']
@@ -362,7 +395,7 @@ function shoulder(m,d) {
     const a = profile[i], b = profile[i+1]
     m.face([...a,d],[...a,d+2],[...b,d+2],[...b,d],bands[i])
   }
-  m.box(6.98,.055,d+1,1.28,.23,2,'#bb755b','#d78f68','#edb980')
+  m.box(6.98,.055,d+1,1.28,.23,2,'#bb755b','#d78f68','#b47e60')
   if (d%4 === 0) {
     m.box(-7,.5,d,.215,.95,.18,'#4b3c46','#625261','#d69e73')
     m.box(-6.76,.656,d,.16,.092,.093,'#312534')
@@ -399,6 +432,41 @@ function ridge(d) {
   return (8.2 + 2.8*sin(d*.085) + 1.9*cos(d*.145) + .86*sin(d*1.61))*short
 }
 
+// Erosion along the road cut leaves overhanging, fractured shelves. Coarse
+// blocks use the same projected rock texture as the slope behind them.
+function shelf(cliffs,x,y,d,length,height,rand) {
+  const edge = (t, u, v) => [x+t, y+height*u, d+length*v]
+  const a = edge(.7,-.15,-.03), b = edge(.54,-.1,.91)
+  const c = edge(-.11,.25,.77), e = edge(.13,.31,.08)
+  const f = edge(.17,.75,.14), g = edge(.01,.88,.42)
+  const h = edge(.29,.75,.84), j = edge(1.5,1.15,.65)
+  const k = edge(1.62,.86,.03), l = edge(1.9,-.12,-.09)
+  cliffs.rock(a,b,c,e,'#332739','#754446')
+  cliffs.rock(e,c,h,g,'#c87956','#ffcb8e')
+  cliffs.rock(e,g,f,a,'#734043','#9c5650')
+  cliffs.rock(a,f,k,l,'#603846','#986055')
+  cliffs.rock(f,g,j,k,'#ffd199','#f5a475')
+  cliffs.rock(g,h,j,j,'#ffce97','#e78e64')
+  cliffs.rock(b,c,h,j,'#b2785b','#edb785')
+  // Smaller debris catches a sliver of light in the shadow under each lip.
+  for(let i=0;i<3;i++) {
+    const t = .11 + rand()*.64
+    cliffs.rock(edge(.1,0,t),edge(.04,0,t+.11),edge(.06,.11,t+.07),edge(.07,.08,t-.01),'#654050','#f7bf85')
+  }
+}
+
+function yucca(m,x,d,h) {
+  for(let i=0;i<19;i++) {
+    const a=i*2.399, dx=cos(a), dz=sin(a)
+    const spread = h*(.58-.027*i)
+    const base = [x,.15,d], y = h*(.22+.035*i)
+    const tip = [x+dx*spread,y+.15,d+dz*spread]
+    const mid = s => [x+dx*spread*.4 + s*.074*dz,.15+y*.34,d+dz*spread*.4 - s*.074*dx]
+    m.face(base,mid(1),tip,mid(-1),'#383331',dx<0?'#d2a149':'#7b833b')
+  }
+}
+
+
 function hills(m, cliffs, leaf, d, rand) {
   const edge = (v,j) => {
     const h = ridge(v)
@@ -406,8 +474,8 @@ function hills(m, cliffs, leaf, d, rand) {
       [11.62+sin(v),h*.82,v],[13.5,h,v],[22,h*.57,v]][j]
   }
   for (let i = 0; i < 5; i++) {
-    const dark = ['#955c59','#ba7b5d','#cb8861','#d99665','#814353'][i]
-    const lit = ['#d0876c','#eead7b','#ffbd89','#ffc884','#d88d57'][i]
+    const dark = ['#704654','#844b48','#ae624e','#b86e4a','#59394b'][i]
+    const lit = ['#b76b58','#e69867','#ffb777','#ffd885','#bd795d'][i]
     cliffs.rock(edge(d,i),edge(d+2,i),edge(d+2,i+1),edge(d,i+1),rand() > .52 ? dark : lit,lit)
   }
   for (let j = 0; j < 3; j++) {
@@ -418,6 +486,13 @@ function hills(m, cliffs, leaf, d, rand) {
     cliffs.rock(e,c,[x+1,h*.8,z+.39],[x+.91,h+.22,z-.45],'#ffe1ae','#dc967a')
     cliffs.rock(a,e,[x+.91,h+.22,z-.45],[x+.87,.12,z-.46],'#995554','#995357')
   }
+  const stone = seed(4131 + d*8379)
+  const h = ridge(d)
+  if (h > 4 && stone() > .18) {
+    shelf(cliffs,8.22 + cos(d)*.4,.03,d,2.1+stone(),h*(.22+.2*stone()),stone)
+    if (d%4 === 0) shelf(cliffs,9+sin(d)*.62,h*.29,d-1,2.3+stone()*2,h*(.24+.18*stone()),stone)
+  }
+  if (d%6 === 0 && (d < 86 || d > 174)) yucca(m,7.04,d,1.06+sin(d)*.41)
   // Gravel shoulder falls away sharply to the valley below.
   m.face([-7.45,.15,d],[-7.45,.15,d+2],[-10,-.7,d+2],[-10,-.7,d],'#966357','#815142')
   m.face([-10,-.7,d],[-10,-.7,d+2],[-22,-20,d+2],[-22,-20,d],'#815142','#45334a')
@@ -455,10 +530,10 @@ function valley(scene) {
     const depth = 155-k*12
     const y = x => 3 + k*-3 + 2.2*sin(x*.084+3*k) + 2.4*cos(x*.052) +
       .82*sin(x*.29+k) + .4*cos(x*3.8) + Math.max(0,x+16)*.12
-    const color = ['#db827b','#ae6478','#834f66'][k]
-    const haze = ['#ffb588','#cc7f78','#a65567'][k]
+    const color = ['#eda790','#a8727f','#79516c'][k]
+    const haze = ['#ffcb94','#e39872','#c96c5e'][k]
     const tint = new THREE.Color(haze)
-    const pink = new THREE.Color('#d78c80')
+    const pink = new THREE.Color('#d49886')
     for (let x = -240; x < 240; x += 2) {
       const y1 = y(x), y2 = y(x+2)
       const low = Math.min(-5,y1-.5,y2-.5)
@@ -483,7 +558,7 @@ function valley(scene) {
     const x = -155 + 122*rand(), d = 56+rand()*66
     const start = city.indices.length
     const h = -9 + rand()**2*7 + (d-50)*.07, w = 1.5+rand()*3
-    city.box(x,-11+h/2,d,w,22+h,2,['#915060','#bf6f69','#a6625f'][i%3],'#784359','#ffb56d')
+    city.box(x,-11+h/2,d,w,22+h,2,['#93606a','#b97367','#b56c66'][i%3],'#734f68','#ffb56d')
     for (let j = 0; j < 11; j++) {
       const y = h-(j+1)*.6
       city.face([x-w*.46,y,d-1.01],[x+w*.46,y,d-1.01],
@@ -523,22 +598,22 @@ function valley(scene) {
     }
   }
   const towers = [[-45,22,4],[-49,16,3],[-40,20,4],[-36,13,3],[-33,18,3],[-54,14,3],
-    [-61,12,4],[-73,10,3],[-68,16,3],[-28,12,2],[-23,11,2]]
+    [-61,12,4],[-73,10,3],[-68,10,3],[-28,12,2],[-23,11,2]]
   for (const [x,h,w] of towers) {
     const d = 108 + rand()*13
-    const y = h-9
-    city.box(x,h/2-12,d,w,h+6,w,'#875266','#694461','#df8273')
+    const y = h-12.5
+    city.box(x,y-(h+6)/2,d,w,h+6,w,'#875266','#694461','#df8273')
     if (h >= 19) {
       city.box(x,y+.6,d,w*.75,1.3,w*.75,'#a7656d','#774662')
       city.box(x,y+1.57,d,w*.53,.92,w*.52,'#d18072','#895869')
       city.box(x,y+3,d,.1,2.3,.1,'#90586a')
     }
     for (let i = -3; i < y; i += .51) {
-      city.box(x,i,d-w/2-.03,w,.21,.05,'#71405c')
+      city.box(x,i,d-w/2-.03,w,.21,.05,'#704f6a')
       city.box(x+w/2+.03,i,d,.05,.22,w,'#563753')
       if (rand() > .58) city.box(x+rand()*w*.6-w*.3,i,d-w/2-.07,.37,.14,.05,'#ffc580')
     }
-    city.box(x-w*.48,y-h/2,d-w/2-.12,.14,h,.21,'#ffb175')
+    city.box(x-w*.48,y-h/2,d-w/2-.12,.14,h,.21,'#ffcf89')
   }
   const group = new THREE.Group()
   group.userData.fixed = true
@@ -551,6 +626,17 @@ function valley(scene) {
   }
   const skylineStart = city.indices.length
   city.indices.push(...skyline)
+  // Sun haze in the air between the ridge and downtown. Tint the vertices
+  // once, keeping the distant buildings and lights in a single draw call.
+  const hazeColor = new THREE.Color('#ffb568')
+  for(let i=0; i<city.positions.length; i+=3) {
+    const x = city.positions[i], y = city.positions[i+1], z = city.positions[i+2]
+    const weight = Math.max(0,1 - Math.abs(x - z*.6)/44)
+    const gain = weight*weight*(.24 + .018*Math.min(12,Math.max(-7,y)))
+    city.colors[i] += hazeColor.r*gain
+    city.colors[i+1] += hazeColor.g*gain
+    city.colors[i+2] += hazeColor.b*gain
+  }
   const mesh = city.add(group,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false}),true)
   // Only the distant city is undistorted, so ordinary frustum tests are
   // exact here. Skip an offscreen prefix without splitting the draw call.
@@ -568,11 +654,29 @@ function valley(scene) {
 }
 
 export function buildCanyon(scene,length) {
-  scene.fog = new THREE.Fog('#d78c80',21,123)
+  scene.fog = new THREE.Fog('#d49886',21,123)
   const surface = (map,alphaTest = 0) => new THREE.MeshBasicMaterial({
     vertexColors:true,side:THREE.DoubleSide,alphaTest,...(map && {map}),
   })
   const base = surface(), road = surface(texture(1024,4096,asphalt))
+  // Project the horizon onto the asphalt after its centreline has bent.
+  road.customProgramCacheKey = () => 'canyon-asphalt'
+  road.userData.canyonPass = shader => {
+    const varying = 'varying vec3 sunView;\n'
+    shader.vertexShader = varying + shader.vertexShader.replace('#include <fog_vertex>', `
+      #include <fog_vertex>
+      sunView = cameraPosition - p.xyz;
+    `)
+    shader.fragmentShader = varying + shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      vec3 eye = normalize(sunView);
+      float reflected = max(dot(eye, normalize(vec3(.51,.17,.86))), 0.);
+      float warm = smoothstep(.022,.17,diffuseColor.r - diffuseColor.b);
+      float gain = pow(reflected,10.) * (.21 + 1.12 * diffuseColor.g);
+      diffuseColor.rgb += gain * warm * vec3(1.13,.52,.17);
+      diffuseColor.rgb += (1.-warm) * (1.-eye.y)*vec3(.013,.022,.036);
+    `)
+  }
   const rock = surface(texture(512,512,sandstone))
   const vegetation = surface(texture(512,1024,foliage),.46)
   const art = surface(texture(1024,1024,signage))

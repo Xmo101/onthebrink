@@ -152,7 +152,7 @@ function surfaces() {
   paint('steel',640,210,384,526,(w,h)=>{
     const band = c.createLinearGradient(0,0,w,0)
     for (const [at,color] of [[0,'#281f34'],[.18,'#62445a'],[.3,'#ff8229'],[.34,'#fffad4'],
-      [.4,'#ffb858'],[.46,'#945649'],[.52,'#e2c2ba'],[.62,'#9ba2c2'],[.69,'#533849'],[.78,'#201928'],[1,'#734837']]) {
+      [.4,'#ffb858'],[.46,'#945649'],[.5,'#ffeabd'],[.53,'#fffbd2'],[.59,'#a1b1c7'],[.64,'#7a8aa1'],[.69,'#533849'],[.78,'#201928'],[1,'#734837']]) {
       band.addColorStop(at,color)
     }
     rect(band,0,0,w,h)
@@ -338,7 +338,10 @@ function hurdle(b, shadows, art, { x, d, width, length, height }, lights) {
 function ramp(b, shadows, art, { x, d, width, length, height }) {
   const w = width/2, end = d + length
   const p = (a,t,offset=0) => [x+a,height*t + 0.006 + offset,d + length*t]
-  shadows.shadow(x, d, width + 0.07, length + 0.06, 1.68)
+  const dx = 1.18*height, dz = .95*height
+  shadows.shadow(x, d, width + .07, length - dz, dx)
+  shadows.face([x-w+dx,.014,end-dz],[x+w+dx,.014,end-dz],
+    [x+w,.014,end],[x-w,.014,end],ink)
   art.face('plywood',p(-w,1),p(w,1),p(w,0),p(-w,0))
   // The return kicker is visible on a free-skate U-turn.
   art.face('plywood',p(w,.91,-.07),p(-w,.91,-.07),[x-w,.02,end],[x+w,.02,end])
@@ -371,7 +374,8 @@ function rail(b, shadows, art, { x, d, length, height }) {
       art.face('steel',point(i,end),point(i+1,end),point(i+1,start),point(i,start),i/count,(i+1)/count)
     }
   }
-  for (let j=0;j<length;j+=2) shadows.shadow(x+0.88,d-0.34+j,0.17,Math.min(2,length-j),0)
+  const dx = 1.18*y, dz = .95*y
+  for (let j=0;j<length;j+=2) shadows.shadow(x+dx,d-dz+j,.17,Math.min(2,length-j),0)
   b.disc(x,y,d,r,'#d79257')
   b.disc(x,y,d-0.003,r-0.014,'#5a4252')
   b.disc(x,y,d-0.005,r-0.029,ink)
@@ -379,7 +383,7 @@ function rail(b, shadows, art, { x, d, length, height }) {
     const z = d+0.24+(length-0.48)*j/4
     shadows.shadow(x+0.05,z-0.24,0.48,0.43)
     shadows.face([x-0.09,0.013,z], [x+0.04,0.013,z+0.1],
-      [x+0.99,0.013,z-0.34], [x+0.84,0.013,z-0.44],ink)
+      [x+dx+.05,.013,z-dz+.09], [x+dx-.07,.013,z-dz],ink)
     b.box(x,0.026,z,0.44,0.052,0.37,ink,ink,'#966857')
     b.box(x,0.075,z,0.2,0.09,0.2,steel,ink,sun)
     b.box(x,y/2,z,0.13,y,0.14,steel,ink)

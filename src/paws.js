@@ -20,26 +20,48 @@ function pawGeometry() {
     depth:.16, bevelSize:.043, bevelThickness:.034, bevelSegments:1, curveSegments:6
   }).translate(0,0,-.08)
 
-  // Match the face on both sides of the spin, with a dark outline on the bevel.
+  // A honey-coloured enamel face wrapped in a bright gold lip.
   const { normal,position } = geo.attributes
   const colors = new THREE.BufferAttribute(new Float32Array(position.count*3),3)
-  const gold = new THREE.Color(0xffab04)
-  const lemon = new THREE.Color(0xfffc55)
+  const gold = new THREE.Color(0xf58108)
+  const lemon = new THREE.Color(0xffec72)
   const color = new THREE.Color()
   for (let i=0; i<position.count; i++) {
     const z = Math.abs(normal.getZ(i))
     if (z > .99) color.lerpColors(gold,lemon,(position.getY(i)+.55)/1.15)
-    else if (z > .01) color.setHex(0x452039)
-    else color.setHex(normal.getY(i) > .2 ? 0xfff7ad : 0xff9b13)
+    else if (z > .01) color.setHex(normal.getY(i) > .1 ? 0xffd14e : 0x7e320d)
+    else color.setHex(normal.getY(i) > .2 ? 0xffe796 : 0x943908)
     colors.setXYZ(i,color.r,color.g,color.b)
   }
   return geo.setAttribute('color',colors)
 }
 
+// The reflection slides over each pickup as the medallion spins. Do the
+// work in view space so all five can still share a single instanced draw.
+function enamel() {
+  const material = new THREE.MeshBasicMaterial({ vertexColors:true, fog:false })
+  material.onBeforeCompile = shader => {
+    const varying = 'varying vec3 reflection; varying vec3 localPoint;\n'
+    shader.vertexShader = varying + shader.vertexShader.replace('#include <project_vertex>', /* glsl */`
+      #include <project_vertex>
+      localPoint = position;
+      vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+      reflection = reflect(normalize(mvPosition.xyz), n);
+    `)
+    shader.fragmentShader = varying + shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`
+      float sweep = reflection.x * .8 + localPoint.x*.63 + localPoint.y*.23;
+      float glint = 1. - smoothstep(0., .10, abs(sweep));
+      float broad = 1. - smoothstep(0., .32, abs(sweep + .14));
+      outgoingLight += vec3(1.,.91,.63) * (.74 * glint + .31 * broad);
+      #include <opaque_fragment>
+    `)
+  }
+  return material
+}
+
 export function createPaws(scene,run) {
   if (!run.paws?.length) return () => {}
-  const paws = new THREE.InstancedMesh(pawGeometry(),
-    new THREE.MeshBasicMaterial({ vertexColors:true, fog:false }),run.paws.length)
+  const paws = new THREE.InstancedMesh(pawGeometry(),enamel(),run.paws.length)
   // Billboard the halos in view space so they stay visible when the paw turns edge-on.
   const glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4,3.4),
     new THREE.ShaderMaterial({
@@ -58,7 +80,7 @@ export function createPaws(scene,run) {
         varying vec2 offset;
         void main() {
           float falloff = max(0., 1. - length(offset));
-          gl_FragColor = vec4(1., .65, .06, .8 * falloff * falloff);
+          gl_FragColor = vec4(1., .55, .09, .67 * falloff * falloff);
         }`
     }),run.paws.length)
   paws.frustumCulled = glow.frustumCulled = false

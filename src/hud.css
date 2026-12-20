@@ -1,136 +1,184 @@
 .loading { font-size:8dvh;color:white }
-#hud { pointer-events:none;font-size:clamp(12px,calc(1.55 * var(--u)),34px);text-transform:uppercase }
-#hud>div { position:absolute }
-#hud .wash { inset:0;background:linear-gradient(#02143035,transparent 17%,transparent 80%,#0610243d);transition:box-shadow .17s }
-#hud .boosted { box-shadow:inset 0 0 4em #00ffeca3 }
-#hud .hurt { box-shadow:inset 0 0 6em #ff341de0 }
-.readout { top:4%;left:3%;transform:rotate(-3deg) skew(-6deg) }
-.score,.task,.time,.speed,.hotkeys,.notice,.combo,.intro span,.callout {
-  background:var(--ink);box-shadow:.15em .15em 0 #080e2088;padding:.3em .85em
+
+/* Keep the course clear between the corner readouts. */
+#game[data-view=play] {
+  --hud-left:max(3.25vw, env(safe-area-inset-left));
+  --hud-right:max(3.25vw, env(safe-area-inset-right));
+  --hud-top:max(3.7dvh, env(safe-area-inset-top));
+  --hud-bottom:max(4.75dvh, env(safe-area-inset-bottom));
+  --utility-size:clamp(38px, calc(3.1 * var(--u)), 66px);
 }
-.score,.task { display:flex;align-items:center;gap:.6em }
-.score { min-width:8.75em;justify-content:space-between }
-.score span { font-style:italic;color:var(--gold) }
-.score strong,.time,.speed strong { font:400 1.7em/1.1 var(--display);letter-spacing:.02em }
-.task { background:var(--gold);width:fit-content;font-size:1.13em;color:var(--ink);padding:.14em .6em .2em;gap:.25em }
-.task svg { width:.92em }
-.clock { top:4%;left:50%;transform:translateX(-50%);width:12em;text-align:center }
-.time { width:fit-content;padding:.2em .6em;margin:auto;transform:skew(-6deg) }
-.track,.gauge { background:var(--ink);border:.15em solid var(--ink);height:.56em;margin-top:.42em;position:relative }
-.track div,.gauge div { background:var(--gold);height:100%;transform-origin:left center }
-.track i { position:absolute;width:.36em;height:.8em;background:#fd4941;top:50%;translate:-50% -50%;box-shadow:0 0 0 1px var(--ink) }
-.speed { bottom:4%;left:3%;transform:skew(-8deg) }
-.speed strong { margin-right:.18em;font-size:2em;color:var(--gold) }
-.gauge { width:6.5em;border:0;background:#394255;height:.27em;margin-block:.24em;
- mask:repeating-linear-gradient(90deg,#000 0 8.5%,transparent 8.5% 10%) }
-.gauge div { background:var(--pool) }
-.hotkeys { display:flex;gap:1em;bottom:4%;right:2.5%;font-size:.9em;transform:skew(-5deg);padding:.55em .9em }
-.hotkeys kbd { margin-inline:.18em;transform:skew(5deg) }
-.hotkeys kbd + kbd { margin-left:0 }
-.combo,.notice,.callout { left:50%;transform:translateX(-50%) skew(-8deg) rotate(-2deg);text-align:center;
-  bottom:14%;color:var(--gold);font:1.42em var(--display);letter-spacing:.024em;white-space:nowrap;animation:in .15s ease-out }
-.combo:empty,.notice:empty,.callout:empty { display:none }
-.notice { color:var(--ink);background:var(--pool);font-size:1.19em }
-.callout { font-size:1em;color:var(--paper) }
-.notice.bad { background:#ff4339;color:var(--paper) }
-.intro { left:50%;top:32%;transform:translate(-50%,-50%) rotate(-4deg);display:grid;justify-items:center;gap:.4em }
-.intro strong { color:var(--gold);font:400 5em/1.15 var(--display);transform:skew(-9deg);-webkit-text-stroke:.1em var(--ink);paint-order:stroke;text-shadow:.04em .06em var(--ink) }
-.intro span { font:italic 800 1.32em var(--label);text-align:center;white-space:nowrap }
-.touch { display:none;bottom:max(5%,env(safe-area-inset-bottom));pointer-events:auto;gap:.36em;align-items:end }
-.move { left:max(3%,env(safe-area-inset-left)) }
-.moves { right:max(3%,env(safe-area-inset-right)) }
-.touch button { min-width:2.65em;height:2.75em;transform:skew(-5deg);border-radius:6px;background:#0a132bdc;
-  border:1px solid #ffffff99;font-size:clamp(15px,2.3vw,24px);box-shadow:0 .18em var(--ink);touch-action:none }
-.touch [data-input=jump],.touch [data-input=push] { background:var(--gold);color:var(--ink);height:3.3em;min-width:3.15em }
-.touch button.held { translate:0 3px;background:var(--pool);color:var(--ink) }
-@media (pointer:coarse), (max-width:740px) {
-  .hotkeys,.speed { display:none }
-  .touch { display:flex }
-  .notice,.combo,.callout { bottom:24%;max-width:65%;white-space:normal }
-  .clock { width:9em }
+#hud {
+  --panel:#081a30e6;
+  --yellow:#ffdb55;
+  --shadow:0 .07em .14em #06132888,0 .15em .6em #06132866;
+  font:600 clamp(13px,calc(1.27 * var(--u)),28px)/1.15 var(--text);
+  color:#fffdf5;text-shadow:var(--shadow);text-transform:uppercase;pointer-events:none
 }
-@media (max-aspect-ratio:1/1) {
-  #hud { font-size:clamp(12px,3vw,18px) }
-  .intro span { white-space:normal;width:74vw }
-  .intro { top:29% }
-  .readout { left:4% }
-  .clock,.readout { top:2% }
-  #game[data-view=play] #utility { flex-direction:row }
-  .score { min-width:6em;gap:.4em;padding:.35em .5em }
-  .clock { width:7em }
-  .moves button:last-child { position:absolute;bottom:3.25em;right:.15em }
-  .touch button { font-size:4.2vw;min-width:3em }
+#hud>div,.radar { position:absolute }
+#hud .wash {
+  inset:0;background:linear-gradient(#04122bbb,transparent 27%,transparent 80%,#05112666);
+  transition:box-shadow .17s
 }
-/* Keep the sightline clear on fast runs. */
-#hud .score,.time,.combo,.notice,.callout,.intro span {
-  mask:var(--brush) center/100% 100% no-repeat;
-  padding:.45em 1.15em;
+#hud .boosted { box-shadow:inset 0 0 4em #52f5ff66 }
+#hud .rushing { box-shadow:inset 0 0 5em #ffbd336e }
+#hud .hurt { box-shadow:inset 0 0 6em #ff341dc9 }
+.readout,.speed { top:var(--hud-top) }
+.readout { left:var(--hud-left) }
+.event,.speed,.score {
+  display:flex;align-items:center;height:var(--utility-size);gap:.64em;
+  font-size:.97em;letter-spacing:.115em
 }
-#hud .score { padding:.48em 1.22em;font-style:italic }
-#hud .score strong { color:var(--paper) }
-.time { padding:.32em 1em }
-.task { margin:-.12em 0 0 .27em;font-size:.88em;white-space:pre;position:relative }
-.task.completed { background:var(--pool) }
-.hotkeys { transition:opacity .45s }
-.hotkeys.faded { opacity:0 }
-.found-tape { right:3%;top:14%;background:var(--pool);color:var(--ink);font-family:var(--hand);
-  padding:.25em .85em;transform:rotate(-3deg);animation:stamp .25s ease-out }
-.combo,.notice { max-width:88%;white-space:normal }
-@media (max-aspect-ratio:1/1) {
- .task { font-size:.76em }
- .found-tape { top:11% }
- .move [data-input=push],.move [data-input=brake],.move [data-input=reverse] { position:absolute;bottom:3.25em;left:.3em }
- .move [data-input=brake] { left:3.85em }
- .move [data-input=reverse] { left:7.25em }
- #hud .combo,#hud .notice { bottom:23%;font-size:1.14em }
+.event svg { font-size:1.55em;color:var(--yellow);transform:skew(-9deg) }
+.speed { right:calc(var(--hud-right) + 2 * var(--utility-size) + 1.2em) }
+.speed span,.score span { color:var(--yellow);letter-spacing:.05em }
+.speed strong,.score strong,.location strong,.time,.intro strong {
+  font:400 1.7em/1 var(--display);letter-spacing:.015em;transform:skew(-8deg)
 }
-@media (max-height:500px) {
- .touch button { font-size:clamp(13px, 3.9vh,20px) }
- #hud .combo,#hud .notice { font-size:1.12em;max-width:45%;bottom:18% }
+.score,.location { position:absolute;top:100%;white-space:nowrap;transition:opacity .36s,translate .44s ease-out }
+.location { margin-top:.55em }
+.location strong { display:block;font-size:3.2em }
+.location span { display:flex;align-items:center;gap:.68em;font-size:1.12em;margin-top:.5em;text-transform:none }
+.location span:before { content:'';width:1.5em;height:.14em;background:var(--yellow);box-shadow:var(--shadow) }
+.score { opacity:0;translate:0 .55em }
+.rolling .location { opacity:0;translate:0 -.65em }
+.rolling .score { opacity:1;translate:0 0;transition-delay:.22s }
+#game[data-view=play] #utility {
+  top:var(--hud-top);right:var(--hud-right);flex-direction:row;gap:0
 }
-#hud .rushing { box-shadow:inset 0 0 5em #ff8700c9 }
+#game[data-view=play] #utility button {
+  height:var(--utility-size);font-size:calc(.53 * var(--utility-size));background:#0b1b3859;
+  transform:none;box-shadow:none;border-radius:0 .3em .3em 0
+}
+#game[data-view=play] #utility button:first-child { border-radius:.3em 0 0 .3em }
+#game[data-view=play] #utility svg { transform:none }
+
+/* The lower strip shows distance down the course or time left in a jam. */
+.clock,.radar,.callout,.balance,.found-tape,.energy {
+  background:var(--panel);border-radius:.52em;box-shadow:0 .14em .6em #02112936;text-shadow:none
+}
+.clock {
+  left:var(--hud-left);bottom:var(--hud-bottom);display:grid;grid-template-columns:auto auto;
+  gap:.47em 1.75em;align-items:center;min-width:15.8em;padding:.76em 1em
+}
+.task { display:flex;gap:.55em;align-items:center;font-size:.9em;letter-spacing:.05em }
+.task b { font-weight:600 }
+.task svg { font-size:1.22em }
+.task.completed { color:var(--pool) }
+.time { justify-self:end;color:var(--yellow);font-size:1.16em }
+.time.urgent,.notice.bad { color:#ff8978 }
+.track { height:max(2px,.18em);position:relative;grid-column:1/-1;background:#ffffff40 }
+.track div,.balance i { background:var(--yellow);height:100%;transform-origin:left }
+.track i {
+  position:absolute;width:.38em;height:.55em;top:50%;translate:-50% -50%;background:#ff725d;
+  box-shadow:0 0 0 1px #081a30
+}
 .track i+i { background:var(--pool) }
-.radar { position:absolute;right:2.8%;top:max(14%,64px);height:19%;width:auto;border:.18em solid var(--paper);
-  background:#0a1836d4;border-radius:.65em;box-shadow:0 .17em .55em #11163966 }
-.found-tape { right:3%;top:15% }
-.radar ~ .found-tape { right:auto;left:3%;top:max(17%,68px);font-size:.9em }
-.energy,.balance { left:50%;transform:translateX(-50%) rotate(-3deg) skew(-6deg);
-  font:1.15em var(--display);color:var(--ink);background:var(--pool);
-  letter-spacing:.04em;padding:.26em .75em;white-space:nowrap }
-.energy { top:13% }
-.energy:empty { display:none }
-.rushing ~ .energy { background:var(--gold) }
-.balance { bottom:22%;background:var(--ink);color:var(--gold);font-size:.98em }
-.balance b { font-weight:400 }
-.balance i { display:inline-block;height:.67em;width:6em;transform-origin:left;
-  background:var(--pool);margin:0 .6em }
-.balance span { color:var(--paper) }
-.callout.over-line { bottom:22%;font-size:.94em }
-@media (max-width:740px), (pointer:coarse) {
-  .callout.over-line,.balance { bottom:32% }
+.radar { height:18%;width:auto;right:var(--hud-right);top:calc(var(--hud-top) + var(--utility-size) + 1.2em);padding:.5em }
+.hotkeys {
+  right:var(--hud-right);bottom:var(--hud-bottom);display:flex;gap:1em;
+  font:700 clamp(13px,1.22vw,26px)/1.2 var(--label);letter-spacing:.02em;
+  padding:.55em .85em;background:#08162caa;border-radius:.4em;transition:opacity .25s
 }
-@media (max-aspect-ratio:1/1) {
-  .radar { height:14%;right:4%;top:max(11%,70px) }
-  .energy { top:9.5% }
-  .moves [data-input=link] { position:absolute;bottom:3.25em;right:3.65em }
-  .move [data-input=reverse] { bottom:7.1em;left:.3em }
-  .callout.over-line,.balance { bottom:30% }
+.hotkeys kbd { text-shadow:none;margin-inline:.15em }
+.hotkeys.faded { opacity:0 }
+
+/* Only show trick prompts and feedback while they apply. */
+.intro,.energy,.found-tape,.feedback { left:50%;translate:-50% 0;text-align:center }
+.intro { top:23%;color:var(--yellow) }
+.intro strong { display:block;font-size:3.55em;-webkit-text-stroke:.095em #0b1731;paint-order:stroke }
+.energy,.found-tape,.callout,.balance {
+  font:700 1.08em/1.2 var(--label);letter-spacing:.055em;
+  padding:.35em .88em;border-radius:.32em
 }
-@media (max-height:500px) and (orientation:landscape) {
-  .radar { height:22%;top:21% }
-  .energy { top:18%;font-size:.9em }
-  .moves button,.move button { min-width:2.8em }
-  .callout.over-line,.balance { bottom:28% }
-  .radar ~ .found-tape { top:22% }
+.energy { top:var(--hud-top);color:var(--yellow) }
+.found-tape { top:calc(var(--hud-top) + 2.6em);color:var(--pool) }
+.feedback {
+  bottom:var(--hud-bottom);display:grid;justify-items:center;gap:.52em;
+  width:min(46%,35em);text-wrap:balance
+}
+.callout:empty,.notice:empty,.energy:empty { display:none }
+.balance b { color:var(--yellow) }
+.balance i { display:inline-block;height:.58em;width:5em;margin:0 .6em }
+.combo,.notice {
+  font:400 1.58em/1.2 var(--display);letter-spacing:.025em;transform:skew(-8deg);
+  text-shadow:0 .07em .1em #051228,0 .07em .4em #051228;-webkit-text-stroke:.11em #071328a6;paint-order:stroke
+}
+.combo strong { color:var(--yellow);font-weight:400;white-space:nowrap;margin-left:.42em }
+.notice { color:var(--yellow);animation:in .14s ease-out }
+
+@media (pointer:fine) and (min-width:741px) {
+  .feedback:has(.callout:not(:empty)) { bottom:calc(var(--hud-bottom) + 2.75em) }
+}
+@media (pointer:fine) and (min-width:741px) and (max-width:940px) {
+  .hotkeys { font-size:12px;gap:.55em;padding:.45em;max-width:64vw;flex-wrap:wrap;justify-content:end }
+  .clock { min-width:auto;column-gap:1em }
+  .feedback { left:54%;width:44% }
+  .feedback:has(.callout:not(:empty)) { bottom:calc(var(--hud-bottom) + 3.95em) }
 }
 
-.clock.race ~ .energy { top:max(17%,62px) }
-@media (max-aspect-ratio:1/1) { .clock.race ~ .energy { top:11% } }
-@media (max-height:500px) and (orientation:landscape) { .clock.race ~ .energy { top:max(21%,60px) } }
-.touch [data-input=left] svg { transform:scaleX(-1) }
-.touch [data-input=right] svg,.touch [data-input=left] svg { width:1.35em;height:1.35em }
-@media (max-aspect-ratio:1/1) {
-  .moves [data-input=jump] { bottom:3.25em;right:.15em }
-  .move [data-input=push] { min-width:3.05em }
+/* Two thumb clusters with a clear steering lane down the middle. */
+.touch { display:none;pointer-events:auto;bottom:var(--hud-bottom);gap:.38em }
+.move { left:var(--hud-left) }
+.moves { right:var(--hud-right) }
+.touch button {
+  width:var(--key);height:var(--key);font:700 calc(.33 * var(--key))/1 var(--label);
+  border-radius:.52em;background:#08162cd9;border:1px solid #ffffff6e;
+  box-shadow:0 .16em .32em #07142633;touch-action:none
 }
-@media (min-width:741px) and (max-width:950px) { .hotkeys { font-size:.8em } }
+.touch [data-input=jump],.touch [data-input=push] { background:var(--yellow);color:var(--ink);border:0 }
+.touch button.held { translate:0 2px;background:var(--pool);color:var(--ink) }
+.touch [data-input=left] svg { transform:scaleX(-1) }
+.touch svg { width:1.35em;height:1.35em }
+
+@media (pointer:coarse), (max-width:740px) {
+  #game[data-view=play] { --hud-bottom:max(3.25dvh, env(safe-area-inset-bottom));--utility-size:40px }
+  #hud { --key:clamp(40px, min(12.8vw, 13dvh), 68px);--above:calc(var(--hud-bottom) + var(--key) + .8em) }
+  .touch { display:flex }
+  .hotkeys { display:none }
+  .clock,.feedback { bottom:var(--above) }
+  .clock { min-width:0;column-gap:1.3em;font-size:.92em }
+  .feedback { width:42% }
+  .combo,.notice { font-size:1.3em }
+}
+@media (max-aspect-ratio:1/1) {
+  #game[data-view=play] { --hud-top:max(1.5dvh, env(safe-area-inset-top)) }
+  #hud { font-size:clamp(12px,3.25vw,20px) }
+  .event { font-size:.86em }
+  .location { white-space:normal;width:67vw }
+  .location strong { font-size:8.6vw }
+  .location span { max-width:95%;font-size:1.12em }
+  .location span:before { flex:none }
+  .radar { height:13dvh;top:calc(var(--hud-top) + var(--utility-size) + 1em) }
+  .intro { top:30% }
+  .energy,.found-tape { top:calc(var(--hud-top) + var(--utility-size) + 10em) }
+  .found-tape { top:calc(var(--hud-top) + var(--utility-size) + 12.5em) }
+}
+@media (orientation:portrait) and (pointer:coarse), (max-width:740px) and (orientation:portrait) {
+  #hud { --above:calc(var(--hud-bottom) + 2 * var(--key) + 1.5em) }
+  .feedback { width:88% }
+  .touch { display:grid;grid-template-columns:repeat(3,var(--key)) }
+  .touch [data-input=left],.touch [data-input=right] { grid-row:2 }
+  .moves [data-input=grab] { grid-area:2/2 }
+  .moves [data-input=flip] { grid-area:2/3 }
+  .moves [data-input=spin] { grid-area:1/1 }
+  .touch [data-input=link] { grid-column:2 }
+  .touch [data-input=jump] { grid-column:3;grid-row:1 }
+  .clock { left:50%;translate:-50% 0;bottom:var(--hud-bottom);max-width:36vw;column-gap:.6em;padding:.5em .7em;font-size:.84em }
+  .task svg { display:none }
+  .move [data-input=reverse] { grid-column:3;grid-row:1 }
+}
+@media (max-height:500px) and (orientation:landscape) {
+  #game[data-view=play] { --hud-top:max(2dvh, env(safe-area-inset-top)) }
+  #hud { font-size:clamp(11px,3.15dvh,14px) }
+  .location { margin-top:0;width:39vw }
+  .location strong { font-size:2.55em }
+  .location span { max-width:39vw;white-space:normal;font-size:1em }
+  .clock { padding:.55em .75em }
+  .radar { height:21% }
+  .combo,.notice { font-size:1.22em }
+  .intro { top:22% }
+}
+@media (max-width:740px) and (orientation:landscape), (pointer:coarse) and (orientation:landscape) {
+  .feedback { left:auto;right:var(--hud-right);width:42%;justify-items:end;translate:0 0;text-align:right }
+}

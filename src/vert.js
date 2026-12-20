@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import sunsetURL from './art/sunset.png'
+import sunsetURL from './art/pacific.webp'
 
 // The UV follows the actual arc length. That keeps the plywood, markings and
 // sponsor art the same scale through the transition as on the flat.
@@ -360,7 +360,32 @@ function addRamp(scene, random) {
   ramp.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
   ramp.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2))
   ramp.setIndex(indices)
-  scene.add(new THREE.Mesh(ramp,new THREE.MeshBasicMaterial({map:plywood(random), side:THREE.DoubleSide})))
+  // The plywood catches broad reflections along the grain. Use the pipe's
+  // true normal so that the highlight rolls up the transition on a push.
+  const lacquer = new THREE.MeshBasicMaterial({map:plywood(random), side:THREE.DoubleSide})
+  lacquer.onBeforeCompile = shader => {
+    const varying = 'varying vec3 pipeNormal, rampPosition;\n'
+    shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      rampPosition = position;
+      float curve = max(0., abs(position.z) - 6.) / 4.5;
+      pipeNormal = vec3(0., 1. - position.y / 4.5, -sign(position.z)*curve);
+    `)
+    shader.fragmentShader = varying + shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      vec3 view = normalize(cameraPosition - rampPosition);
+      vec3 ray = reflect(-view,normalize(pipeNormal));
+      vec3 sun = normalize(vec3(-1.,.14,.32));
+      vec3 lamp = normalize(vec3(-12.4,11.3,sign(ray.z)*18.4) - rampPosition);
+      float glow = pow(max(0.,dot(ray,sun)),16.);
+      float light = pow(max(0.,dot(ray,lamp)),24.);
+      float grain = clamp(diffuseColor.r*2.,.24,1.5);
+      diffuseColor.rgb += vec3(.39,.21,.076) * glow * grain;
+      diffuseColor.rgb += vec3(.3,.28,.24) * light * grain;
+      diffuseColor.rgb += vec3(.008,.016,.03) * max(ray.y,0.);
+    `)
+  }
+  scene.add(new THREE.Mesh(ramp,lacquer))
 }
 
 // Bake flat shading into the static pieces. Each batch costs a single draw.
@@ -431,9 +456,9 @@ function addSky(scene) {
   map.colorSpace=THREE.SRGBColorSpace
   const positions=[], uv=[], indices=[]
   for(let i=0;i<=64;i++) {
-    const u=i/64, a=(u-.404)*3.06
-    for(let [v,y] of [[0,-121],[0,-30.1],[1,116.9],[1,240]]) {
-      positions.push(-105*Math.cos(a),y,-105*Math.sin(a))
+    const u=i/64, a=(u-.397)*2.84
+    for(let [v,y] of [[0,-172],[0,-33],[1,92],[1,217]]) {
+      positions.push(-130*Math.cos(a),y,-130*Math.sin(a))
       uv.push(u,v)
     }
     for(let j=0;j<3 && i>0;j++) {
@@ -451,7 +476,7 @@ function addSky(scene) {
   sky.renderOrder=-10
   scene.add(sky)
   scene.background=new THREE.Color('#f6a384')
-  scene.fog=new THREE.Fog('#ffb292',11,64)
+  scene.fog=new THREE.Fog('#cf8a74',10,70)
 }
 
 function palm({pole,face},x,z,h,random) {
@@ -468,14 +493,14 @@ function palm({pole,face},x,z,h,random) {
     const a=j*2.399, dx=Math.cos(a), dz=Math.sin(a)
     const length=2.3+random()*1.6
     const lift=1.35+(j%5)*1.16, drop=3.8+random()*.7
-    const color=['#332038','#292339','#40303b','#302643'][j%4]
+    const color=['#292432','#292638','#534328','#393539'][j%4]
     function frond(t,s) {
       return [x+lean+dx*length*t+dz*s,h+t*lift-t*t*drop-Math.abs(s)*.66,z+dz*length*t-dx*s]
     }
     for(let k=0;k<11;k++) {
       const t=k/11, u=(k+1)/11
       for(let sign of [-1,1]) {
-        const s=sign*(.4+.19*Math.sin(t*Math.PI))*(1-t*t)*(.8+random()*.4)
+        const s=sign*(.49+.31*Math.sin(t*Math.PI))*(1-t*t)*(.8+random()*.4)
         face([frond(t,0),frond(u,0),frond(u+.03,s*.54),frond(t+.05,s*.61)],color,sign===1?1.6:1)
         face([frond(t+.018,0),frond(u,0),frond(t+.146,s)],k%4 ? color : '#50323d')
       }
@@ -584,7 +609,7 @@ function floodlights(scene,world) {
     map:texture(128,128,ctx=>{
       const grad=ctx.createRadialGradient(64,64,1,64,64,64)
       grad.addColorStop(0,'#ffffd6')
-      grad.addColorStop(.18,'#ffda8ca8')
+      grad.addColorStop(.18,'#ffda8cc2')
       grad.addColorStop(1,'#ff823200')
       ctx.fillStyle=grad
       ctx.fillRect(0,0,128,128)
@@ -606,7 +631,7 @@ function floodlights(scene,world) {
       box(...lamp(i*.78,10.87+j*.85,.22),.67,.69,.16,'#e89766',angle)
       box(...lamp(i*.78,10.87+j*.85,.326),.54,.59,.09,'#fffdda',angle)
       const sprite=new THREE.Sprite(flare)
-      sprite.scale.set(1.95,1.95,1)
+      sprite.scale.set(2.14,2.14,1)
       sprite.position.set(...lamp(i*.78,10.87+j*.85,.53))
       scene.add(sprite)
     }

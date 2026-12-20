@@ -1,5 +1,5 @@
 import './style.css'
-import sunset from './art/sunset.png'
+import sunset from './art/pacific.webp'
 import { icon } from './icons.js'
 import * as menus from './menus.js'
 import { Run } from './run.js'
