@@ -14,9 +14,9 @@ const back = '<button class="return" data-action="back">' + icon('back') + ' Bac
 export function title(profile) {
   const { progress, tapes } = profile
   const options = [
-    ['park', 'Skate park'], ['hill', 'Downhill run'],
+    ['practice', 'Free session'], ['park', 'Park jam'], ['hill', 'Downhill run'],
     ['story', progress > 0 && progress < 4 ? 'Continue story' : 'Story mode'],
-    ['free', 'Free skate'], ['help', 'How to play'], ['tapes', 'Tape deck'],
+    ['free', 'More spots'], ['help', 'How to play'], ['tapes', 'Tape deck'],
   ]
   return `<div class="splash">
     <h1><img draggable="false" alt="On the Brink!" src="${logo}"></h1>
@@ -96,9 +96,9 @@ export function brief(i, sponsored) {
 
 export function controls() {
   const rows = [
-    ['← →', 'A D', 'Steer'], ['↑ ↓', 'W S', 'Accelerate / Brake'], ['Space', '', 'Jump / Pump on vert'],
+    ['← →', 'A D', 'Steer'], ['↑ ↓', 'W S', 'Accelerate / Brake'], ['Space', '', 'Hold to crouch, release to jump'],
     ['Z', '', '360 spin'], ['X', '', 'Grab + steer for variants'], ['C', '', 'Backflip'],
-    ['Shift', 'V', 'Hold to link, release to score'], ['R', '', 'Retry / U-turn on beach free skate'], ['Esc', 'P', 'Pause'],
+    ['Shift', 'V', 'Hold to link, release to score'], ['L R', '', 'Set start / retry in the park'], ['Q H', '', 'Look back / toggle HUD'], ['Esc', 'P', 'Pause'],
   ]
   return `<div class="sheet manual">
     <h2>How to <em>play</em></h2>
@@ -107,21 +107,22 @@ export function controls() {
         ${(keys + (alt ? ' / ' + alt : '')).split(' ').map(k => k === '/' ? k : '<kbd>'+k+'</kbd>').join(' ')}
         </span>${label}</div>`).join('')}</div>
       <article>
-        <h3>Downhill run</h3>
-        <p>Sundown Grade is one long hill to the pier. Each fork has a fast line and a high-scoring one: rooftops, rail chains, gaps and kickers. Clear the canal by the bridge or a kicker.</p>
-        <h3>Skate park</h3>
-        <p>Push, turn and brake to explore. Collect gold paws for 1,000 each. Jump near a ramp’s peak for extra air.</p>
-        <h3>Chain your tricks</h3>
-        <p>Tap tricks in the air or on a rail. Hold Link as you land to wheelie. Jump again or release before the meter runs out.</p>
-        <h3>Go faster</h3>
-        <p>Mix tricks for speed. Repeat a line and it pays less. In races, tuck in behind a skater to draft.</p>
+        <h3>Free session</h3>
+        <p>Skate a line. On flat ground tap L to mark a start, then R to return at the same speed. Shift + R clears it. Drag to look around.</p>
+        <h3>Tricks and grinds</h3>
+        <p>Tap a trick on the ground, in the air or on a rail. At the ramp lip, release jump for extra height. Steer off a park rail to exit early.</p>
+        <h3>Controller</h3>
+        <p>Left stick steers, right stick looks. RT pushes, LT brakes. A jumps, X spins, Y grabs, B flips. LB links. Click the left stick to mark a start, the right to return.</p>
+        <h3>Retry</h3>
+        <p>R restarts a run or turns you around in Venice Beach free skate.</p>
       </article>
     </div>
   </div>${back}`
 }
 
 export function paused(run) {
-  const actions = [['resume', 'Resume'], ['retry', 'Restart run']]
+  const actions = [['resume', 'Resume'], ['retry', run.park && run.free ? 'Back to start' : 'Restart run']]
+  if (run.park && run.free) actions.push(['mark', 'Set start here'])
   if (run.free) actions.push(['end', 'End run'])
   else if (run.park) actions.push(['practice', 'Skate untimed'])
   actions.push(['help', 'How to play'], ['home', 'Main menu'])
@@ -155,7 +156,7 @@ export function results(run, record, parkBest) {
       <p>${info}</p>
       <div class="results">
         <div>${record ? 'New best!' : 'Score'}<strong>${number(score)}</strong></div>
-        <div>Paws<strong>${run.pawCount} / 5</strong></div>
+        <div>${free ? 'Grinds' : 'Paws'}<strong>${free ? run.grinds : run.pawCount + ' / 5'}</strong></div>
         <div>Best combo<strong>${number(bestCombo)}</strong></div>
       </div>
       ${deck([['park', free ? 'Start jam' : 'Retry jam'], ['practice', 'Skate untimed'], ['home','Main menu']])}

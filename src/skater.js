@@ -597,6 +597,17 @@ const teammates = [
   }
 ]
 
+const { smoothstep, clamp } = THREE.MathUtils
+
+// World +Y is up, the nose of the skate points toward -Z. Find the actual
+// contact height of the front or rear wheel for an edged or tilted frame.
+// Dimensions come from wheel() above (axle, half width and tyre radius).
+function wheelHeight(pitch, roll) {
+  const y = cos(pitch)*cos(roll), z = sin(pitch)
+  return .128*y + .021*Math.abs(sin(roll)*cos(pitch)) +
+    .042*sqrt(y*y+z*z) + (pitch < 0 ? -.219 : .078)*z
+}
+
 export function createSkater(rival = false, sponsored = false, silver = false, alternate = false) {
   let team = home
   if (rival) {
@@ -634,42 +645,87 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
   // frames. No joint clocks run during pause, and scrubbing backwards is safe.
   const blend = [body, ...body.skeleton.bones].map(node =>
     ({ node, at: V(), rotation: new THREE.Quaternion() }))
-  let previous = '', previousStyle = '', lastTime = 0, change = -1, load = 0
+  let previous = '', previousStyle = '', lastTime = 0, change = -1
+  let previousAir = 0, previousRail = 0, takeoff = -1
+  let load = 0, effort = 0, stopping = 0, prep = 0, turn = 0, heel = 0, lastPhase = 0
   function pose({ time = 0, phase = 0, speed = 0, steer = 0, air = 0, trick = '', grind = 0,
-    style = '', manual = 0, hit = 0, crouch = 0, stumble = 0 } = {}) {
+    style = '', manual = 0, hit = 0, crouch = 0, stumble = 0, bank = 0,
+    push = 1-smoothstep(speed,17,24), brake = 0, loadJump = 0, landing = 0, touchdown = 0 } = {}) {
+    const dt = time-lastTime
+    const continuous = dt > 0 && dt < .2
+    const cyclesPerSecond = continuous && phase > lastPhase ?
+      clamp((phase-lastPhase)/(2*PI*dt),.5,2) : (5.45+.19*Math.min(speed,19))/(2*PI)
+    lastPhase = phase
     if (trick !== previous || style !== previousStyle || time < lastTime) {
-      change = time > lastTime && time-lastTime < .12 ? lastTime : -1
-      for (const { node, at, rotation } of blend) {
+      // Blend a sequence of grabs/spins from its actual in-flight pose.
+      // Entry and exit already have their own anticipation and release.
+      const chain = (grind > .5 && previousRail > .5) || (air > .5 && previousAir > .5 && !landing)
+      change = continuous && chain ? lastTime : -1
+      if (change >= 0) for (const { node, at, rotation } of blend) {
         at.copy(node.position)
         rotation.copy(node.quaternion)
       }
     }
-    // Soften digital pump/boost transitions. A seek or a held frame should
-    // give the exact requested pose, independent of the history of the rider.
-    const dt = time-lastTime
-    const down = Math.max(crouch,.55*THREE.MathUtils.smoothstep(speed,17,25))
-    load = dt > 0 && dt < .12 ? mix(load, down, 1 - Math.exp(-dt*(down > load ? 29 : 17))) : down
-    crouch = load
+    // A push from the ground extends both legs before the knees fold
+    // into the grab. Avoid replaying it on an in-flight trick switch.
+    if (time < lastTime || !air) takeoff = -1
+    if (continuous && previousAir < .05 && air >= .05 && air < .95) takeoff = lastTime
+    previousAir = air
+    previousRail = grind
+    const age = time-takeoff
+    const pop = takeoff >= 0 && age < .136 ? sin(PI*age/.136)*(1-touchdown) : 0
+    const active = smoothstep(speed,0,10)
+    const rolling = smoothstep(speed,0,4)
+    const low = Math.max(crouch,.49*(1-push)*smoothstep(speed,16,24))
+    const effortTarget = push * (1-brake) * (1-loadJump) * (1-air) * (1-landing)
+    // A held frame should not keep easing inputs toward the next pose.
+    if (continuous) {
+      const fast = 1-Math.exp(-dt*24), slow = 1-Math.exp(-dt*13)
+      load = mix(load,low,low > load ? fast : slow)
+      effort = mix(effort,effortTarget,effortTarget > effort ? slow : fast)
+      stopping += clamp(brake-stopping,-5.6*dt,6.4*dt)
+      prep = mix(prep,loadJump,loadJump > prep ? fast : slow)
+      turn = mix(turn,steer,fast)
+      heel = mix(heel,manual,fast)
+    } else if (dt || !time) {
+      load = low
+      effort = effortTarget
+      stopping = brake
+      prep = loadJump
+      turn = steer
+      heel = manual
+    }
     lastTime = time
     previous = trick
     previousStyle = style
 
-    // Exponentially smoothed controls can leave a tiny residual after
-    // landing. Skip the unused target solves once it is imperceptible.
+    // Open the legs before contact. Extend into the landing, then let the
+    // knees take the impulse over ~70 ms and rebound through the rollout.
+    const reachGround = Math.max(touchdown,smoothstep(landing,.72,1))
+    const absorb = smoothstep(1-landing,0,.28)*smoothstep(landing,0,.72)
+    const brace = Math.max(touchdown,smoothstep(landing,0,.77))
+    const gather = prep * (1-brace)
+    air *= landing ? 0 : (1-touchdown)*smoothstep(age,0,.103)
     if (air < .001) air = 0
     if (grind < .001) grind = 0
-    if (manual < .001) manual = 0
-    const active = THREE.MathUtils.smoothstep(speed,0,12)
-    steer *= .5 + active*.5
+    manual = heel < .001 ? 0 : heel
+    const brakeWeight = smoothstep(stopping,.015,.985) * rolling * (1-brace) * (1-gather)
+    steer = turn * (.35 + active*.65) * (1-.75*brakeWeight)
     const carve = Math.abs(steer)
-    // At speed the rider tucks into a glide. In a sprint pelvis, shoulders
-    // and wrists follow the drive foot with successively greater phase lag.
-    const glide = THREE.MathUtils.smoothstep(speed,17,24)
-    const stride = active * (1-carve*.95) * (1-crouch) * (1-hit) * (1-glide)
-    const stroke = sin(phase), recover = cos(phase)
-    const sway = stride * (.993*stroke - .118*recover)
-    const counter = stride * (.944*stroke - .33*recover)
+    const leanIn = clamp(.33*steer+.46*bank,-.58,.58)
+    const stride = rolling*effort * (1-smoothstep(carve,.09,.73)) * (1-load) *
+      (1-hit) * (1-brakeWeight) * (1-brace) * (1-gather)
+    const cycle = phase/(2*PI)
+    // At phase zero the right skate sets down. The new leg receives the
+    // weight first, then the opposite shoulder and arm come through.
+    const transfer = sin(phase+.26)
+    const sway = stride*transfer
+    const counter = -stride*cos(phase-.33)
+    const armSweep = -cos(phase-.61)
+    const loose = active*(1-stride)*(1-brakeWeight)
+    const tuckIn = Math.max(load*(1-brakeWeight),gather,absorb)
     const breath = sin(3*time)
+    const shift = loose*(1-carve)*(1-brace)*sin(1.86*time)
     const balance = grind || manual ? sin(5*time) + .35*sin(8.7*time) : 0
     // Match the sequential target lerps when a rail or manual runs into a jump.
     const railWeight = (1 - air) * grind
@@ -685,47 +741,103 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
     const lean = mute ? -.65 : stale ? -.24 : tuck ? -.88 : rocket ? -.76 : -.39
     body.rotation.y = (rocket ? .98 : mute ? -.79 : 0) * air
     const hips = torso.position
+    const stagger = loose*(1-carve)*(1-tuckIn)
     hips.set(
-      -.129*sway + steer*.158,
-      .952 + (.009-.005*active)*breath - .178*active - .047*sway*sway - .116*crouch - .069*carve + .031*hit,
-      .036 + .067*active + .078*crouch
+      .119*sway - .032*stagger + .019*shift + .45*leanIn - .032*brakeWeight,
+      .948 + (.008-.005*active)*breath - .115*active - .079*stride - .057*carve -
+        .034*sway*transfer - .083*brakeWeight,
+      .041 + .038*active + .028*stride + .038*carve
     )
+    if (tuckIn) {
+      hips.y = mix(hips.y,.618-.026*absorb,tuckIn)
+      hips.z = mix(hips.z,.159+.018*absorb,tuckIn)
+    }
+    if (reachGround) hips.lerp(offset.set(.12*leanIn,.856,.052),reachGround)
     if (manual) hips.lerp(offset.set(-.043+.022*balance,.828+.016*breath,.077),manual)
     if (grind) hips.lerp(offset.set((royale ? .107 : 0)+.018*balance,royale ? .577 : makio ? .782 : .692,.059),grind)
+    if (pop) hips.lerp(offset.set(0,.888,.041),pop)
     if (air) hips.lerp(offset.set(0,.716,.075),air)
     if (stumble) hips.lerp(offset.set(-.056,.5495,.082),stumble)
     pelvis.position.copy(hips)
-    pelvis.rotation.set(-.16*active*free, -.206*sway*free, .052*counter*free)
-    const groundLean = -.144 - .55*active - .32*crouch + .646*hit + .056*sway*sway
+    pelvis.rotation.set(-(.15*active+.096*tuckIn)*free,
+      (-.176*counter - .154*stagger - .27*brakeWeight)*free,
+      (-.051*sway-.24*leanIn)*free)
+    const groundLean = mix(-.132 - .368*active - .19*stride - .089*carve + .075*brakeWeight
+      - .448*tuckIn + .65*hit, -.33,Math.max(pop,reachGround))
     torso.rotation.set(
       mix(free*groundLean - .16*manualWeight + railWeight*railLean + air*lean, -1.33, stumble),
-      mix(free*(counter*.37 - .349*steer) + air*twist + railWeight*railTurn + manualWeight*.27, .08, stumble),
-      mix(free*(counter*.121 - steer*.48) + air*(stale ? -.27 : mute ? -.084 : tuck ? 0 : .13)
+      mix(free*(counter*.336 - .319*steer + .14*stagger + .38*brakeWeight + .045*shift) + air*twist + railWeight*railTurn + manualWeight*.27, .08, stumble),
+      mix(free*(-sway*.12 - .92*leanIn + .042*brakeWeight - .021*shift) + air*(stale ? -.27 : mute ? -.084 : tuck ? 0 : .13)
         + railWeight*(railRoll+.078*balance) + manualWeight*(.097*balance - .15*steer), -.68, stumble),
       'ZXY'
     )
     skull.rotation.set(
-      mix(-.076 - .053*active - .136*crouch*free + hit*.526 - (tuck ? .73 : .098)*air, -.512, stumble),
-      mix(-.508*steer + .033*counter*free + .076*sin(time*1.8) + .27*railTurn*railWeight + twist*.58*air, -.29, stumble),
-      mix(.044*counter*free - .207*steer + hit*.27 + .39*railRoll*railWeight, -.375, stumble), 'YXZ'
+      mix(-.076 - .053*active - .12*tuckIn*free + hit*.526 - (tuck ? .73 : .098)*air, -.512, stumble),
+      mix(-.442*steer*free + .031*counter*free + .042*sin(time*1.8) + .27*railTurn*railWeight + twist*.58*air, -.29, stumble),
+      mix(-.043*sway*free - .43*leanIn*free + hit*.27 + .39*railRoll*railWeight, -.375, stumble), 'YXZ'
     )
     skull.position.set(0,.548,-.024).applyQuaternion(torso.quaternion)
       .add(hips).add(offset.set(0,.102,-.019).applyQuaternion(skull.quaternion))
 
     for (const { s, thigh, shin, foot, arm, lower, hand } of legs) {
       const positive = s > 0
-      const drive = s * stroke
-      const extension = .5 + drive*.5
-      const push = extension*extension*extension * stride
-      const lift = Math.max(0, -s*recover) ** 2 * stride
       const ankle = foot.position
-      // Push out and back on a flat skate, then recover with the toe down.
+      // First half of the stance rolls straight below the bearing hip.
+      // Then push outward through all four wheels until the other leg
+      // carries the weight. Recover behind the ankle, then reach forwards.
+      const step = (cycle + (positive ? 0 : .5)) % 1
+      const press = smoothstep(step,.225,.585)
+      const recover = smoothstep(step,.585,.952)
+      const extension = press-recover
+      const lift = smoothstep(step,.575,.755) * (1-smoothstep(step,.755,.98))
+      const trailing = smoothstep(step,.11,.675) - smoothstep(step,.675,.99)
+      const drive = extension*stride
+      // Differentiate the two smoothstep paths through the contact phase.
+      // The frame follows its own direction of travel, including how fast
+      // the leg sweeps back relative to the moving rider.
+      const u = clamp((step-.225)/.36,0,1)
+      const v = clamp((step-.11)/.565,0,1)
+      const lateral = .398 * 6*u*(1-u)*cyclesPerSecond*stride/.36
+      const rearward = .448 * 6*v*(1-v)*cyclesPerSecond*stride/.565
+      const track = Math.atan2(lateral,Math.max(speed-rearward,1.25))
+      let yaw = -s*(track + .264*lift*stride) - .168*steer
+      let roll = s*(.39*drive + .044*(1-stride)) - leanIn
+      let pitch = -.454*lift*stride
       ankle.set(
-        s * (.13 + .439*push - .136*lift) - .067*sway,
-        .17 + .136*lift,
-        .024 + drive*.231*stride + s*(.084 - steer*.216) * (1-stride) + .19*lift
+        s*mix(.13+.042*carve,.111+.398*extension-.039*lift,stride),
+        0,
+        mix(s*(.034+.111*active)*(1-carve)-s*.186*steer,-.153+.448*trailing,stride)
       )
-      let pitch = -.411*lift, yaw = -s*(.071+.515*push) - .21*steer, roll = s*push*.226-.28*steer
+      if (brace) {
+        ankle.x = mix(ankle.x,s*.165,brace)
+        ankle.z = mix(ankle.z,s*.116,brace)
+        roll *= 1-.82*brace
+        yaw *= 1-.8*brace
+      }
+      // T-stop. The left skate remains aligned under the load. Draw the
+      // right one behind the heel before turning it across the direction
+      // of travel, then lower the inside edge to scrub speed.
+      if (brakeWeight) {
+        const cross = smoothstep(brakeWeight,.21,1)
+        if (positive) {
+          ankle.x = mix(ankle.x,.038,cross)
+          ankle.z = mix(ankle.z,.361,smoothstep(brakeWeight,0,.72))
+          yaw = mix(yaw,-1.48,cross)
+          roll = mix(roll,.386,cross)
+          pitch -= .092*sin(PI*brakeWeight)
+        } else {
+          ankle.x = mix(ankle.x,-.046,brakeWeight)
+          ankle.z = mix(ankle.z,-.203,brakeWeight)
+          yaw *= 1-brakeWeight
+          roll *= 1-brakeWeight
+        }
+      }
+      // Keep the axle midpoint on the path when the skate yaws and edges.
+      const axleOffset = .128*sin(roll)
+      ankle.x += .07*sin(yaw) - axleOffset*cos(yaw)
+      ankle.z += .07*(cos(yaw)-1) + axleOffset*sin(yaw)
+      ankle.y = wheelHeight(pitch,roll) + .076*lift*stride +
+        (positive ? .062*sin(PI*brakeWeight) : 0)
       if (manual) {
         // Pivot the planted boot about its rear wheel. Counter the raised
         // toe with the free leg trailing behind the skater's center of mass.
@@ -733,8 +845,9 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
         yaw = mix(yaw,positive ? -.31 : 0,manual)
         roll = mix(roll,0,manual)
         if (positive) offset.set(.263,.441+.034*balance,.438)
-        else offset.set(-.045,.042+.128*cos(pitch)+.078*sin(pitch),-.104)
+        else offset.set(-.045,wheelHeight(pitch,roll),-.104)
         ankle.lerp(offset,manual)
+        if (!positive) ankle.y = Math.max(ankle.y,wheelHeight(pitch,roll))
       }
       if (grind) {
         // Soul and Mizou alternate which foot locks across the rail.
@@ -772,21 +885,28 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
         mix(roll, 0, stumble), 'YXZ'
       )
       start.set(.102*s, 0, 0).applyQuaternion(pelvis.quaternion).add(hips)
-      pole.set((.183 + push*.369)*s + .315*steer, .05, -1)
+      pole.set((.159+.299*drive)*s + .918*leanIn + (positive ? .91*brakeWeight : 0),.05,-1)
       if (grind) pole.lerp(offset.set(royale ? .96 : -.73*railTurn + s*.22, .12, -.86),grind)
       if (air) pole.lerp(offset.set((mute ? .52 : .37)*s, rocket || tuck || mute ? .98 : .15, -.69),air)
       if (stumble) pole.lerp(offset.set(positive ? .41 : -.16, positive ? .813 : -.914, -.75),stumble)
       bend(thigh, shin, start, ankle, pole, thighLength, shinLength)
 
       start.set(s*.194, .424, -.003).applyQuaternion(torso.quaternion).add(hips)
-      const swing = s*(.903*stroke-.429*recover)
+      const swing = s*armSweep
       const reach = Math.max(0,swing)*stride
+      // The drive-side arm comes forward past the near knee while the
+      // other sweeps back. The hands trail on a coast, clear of the hips.
       target.set(
-        s*(.13 + .066*stride + .235*carve - .329*reach),
-        -.502 + .119*stride*swing*swing + .072*stride + .242*reach + carve*.261 - .139*steer*s,
-        -.141 - .536*stride*swing + .19*reach + .297*steer*s
+        s*(.134+.093*stride+.197*carve-.324*reach),
+        -.501 + .108*stride*swing*swing + .067*stride + .253*reach + .221*carve - .142*steer*s,
+        -.121 - .572*stride*swing + .196*reach + .312*steer*s + stagger*(.228-.183*s) + .038*shift*s
       )
-      if (crouch) target.lerp(offset.set(s*(.19+.095*carve),-.23-.09*steer*s,.438),crouch)
+      if (load) target.lerp(offset.set(s*(.164+.121*carve),-.238-.1*steer*s,.445),load)
+      if (brakeWeight) target.lerp(offset.set(s*.304,-.205-.097*s,.36*s),brakeWeight)
+      if (gather) target.lerp(offset.set(s*.177,-.236,.483),gather)
+      if (pop) target.lerp(offset.set(s*.281,-.301,-.24),pop)
+      if (brace) target.lerp(offset.set(s*(.438-.141*absorb),
+        -.109-.213*absorb+s*.067, .111*s-.193*absorb),brace)
       if (hit) target.lerp(offset.set(s*.437, .23*s + .061*breath, -.103*s), hit)
       if (manual) target.lerp(offset.set(s*.496,.089+s*(.167*balance-.086),-.192*s),manual)
       if (grind && !(makio && positive)) {
@@ -827,8 +947,8 @@ export function createSkater(rival = false, sponsored = false, silver = false, a
       if (mute && positive) hand.quaternion.slerp(foot.quaternion,air)
       if (stumble && positive) hand.quaternion.slerp(wrist.setFromEuler(wristPose.set(1.405,-.56,.15)),stumble)
     }
-    if (time - change < .103) {
-      const weight = 1 - THREE.MathUtils.smoothstep(time-change,0,.103)
+    if (change >= 0 && time-change < .139 && !landing) {
+      const weight = (1 - smoothstep(time-change,0,.139))*(1-touchdown)
       for (const { node, at, rotation } of blend) {
         node.position.lerp(at,weight)
         node.quaternion.slerp(rotation,weight)

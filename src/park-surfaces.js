@@ -5,13 +5,7 @@ import { parkRails, parkRamps, ground, halfWidth, halfLength, radius } from './p
 
 const { PI, sin, cos } = Math
 const east = halfWidth - radius, north = halfLength - radius
-const ink = '#261d34', ivory = '#fff1c4', gold = '#ffbf28'
-const teams = [
-  ['PUP ’N’ SUDS', '#137c80', gold],
-  ['X-BLADZ', '#b4264c', '#f4c29d'],
-  ['SOUL SKATERS', '#922432', gold],
-  ['VENICE', '#273957', '#43d3be'],
-]
+const ink = '#252328'
 
 function poly(c, fill, ...points) {
   c.fillStyle = fill
@@ -44,27 +38,8 @@ function label(c, text, x, y, w, h, fill, tag = false) {
   c.restore()
 }
 
-function paw(c, x, y, r, fg) {
-  c.save()
-  c.translate(x, y)
-  c.scale(r, r)
-  for (const sign of [-1,1]) {
-    disc(c, fg, sign*.77, -.27, .24)
-    disc(c, fg, sign*.3, -.71, .261)
-    disc(c, fg, sign*.29, .47, .41)
-  }
-  disc(c, fg, 0, .23, .44)
-  c.restore()
-}
-
 function local(f, x, y, d) {
   return [f.x + x*f.cos + d*f.sin, y, f.d - x*f.sin + d*f.cos]
-}
-
-function arrow(c, x, y, size, color) {
-  const end = y + size*.48
-  poly(c, color, x-size, end, x, y, x+size, end, x+size, end+size*.26,
-    x, y+size*.26, x-size, end+size*.26)
 }
 
 // One sky reflection model for static park geometry. Use the existing
@@ -100,7 +75,7 @@ function finish(options, surface) {
         float band = (1. - smoothstep(0., width, abs(ray.y-.095))) * .18 / width;
         outgoingLight *= .32;
         outgoingLight += surroundings * (.37 + .46 * edge);
-        outgoingLight += vec3(1.,.54,.23) * (.86 * band + 1.75 * pow(sunset, 11.));
+        outgoingLight += vec3(1.,.54,.23) * (.52 * band + 1.14 * pow(sunset, 11.));
         // Long, brushed streaks that fade to the average tone in the distance.
         float y = parkPosition.y * 154.;
         float wear = 1. - smoothstep(.1,1.,fwidth(y));
@@ -108,8 +83,8 @@ function finish(options, surface) {
         outgoingLight *= 1. + wear * nick * .19;
       #else
         // Broad, warm lobe and a tighter reflection broken up by pitting.
-        float bounce = pow(sunset, 14.)*.31 + pow(sunset, 69.)*.77;
-        outgoingLight += vec3(.068,.093,.165) * edge * edge * polish;
+        float bounce = pow(sunset, 14.)*.13 + pow(sunset, 69.)*.39;
+        outgoingLight += vec3(.039,.054,.099) * edge * edge * polish;
         outgoingLight += vec3(1.,.56,.24) * bounce * polish * polish;
       #endif
       #include <opaque_fragment>
@@ -126,7 +101,7 @@ function slab(c) {
   c.fillRect(0, 0, 768, 768)
   for (let y=0; y<768; y+=256) {
     for (let x=0; x<768; x+=256) {
-      c.fillStyle = rand() < .5 ? '#14121f0f' : '#ffffff26'
+      c.fillStyle = rand() < .5 ? '#14121f07' : '#ffffff11'
       c.fillRect(x, y, 256, 256)
       for (const [offset, color] of [[1, '#f8f2e6'], [0, '#6c605a']]) {
         c.fillStyle = color
@@ -166,7 +141,7 @@ function slab(c) {
     c.strokeStyle = '#4037452e'
     c.stroke()
   }
-  weather(c.canvas, 1.15)
+  weather(c.canvas, .82)
 }
 
 function palmShade(c) {
@@ -174,7 +149,7 @@ function palmShade(c) {
   const cast = (x,d,h)=>{
     c.save()
     c.translate(x,-d)
-    const shade = '#29254863'
+    const shade = '#1e24326e'
     const u = 1.18*h, v = .95*h
     poly(c,shade, 0,-.41,u,v-.27,u,v+.27,0,.41)
     c.translate(u,v)
@@ -208,29 +183,12 @@ function palmShade(c) {
 function concrete(c,w,h) {
   c.setTransform(w/(2*east),0,0,h/(2*north),w/2,h/2)
   const light = c.createLinearGradient(-east,-15,east,15)
-  light.addColorStop(0, '#e2bf8b')
-  light.addColorStop(.39, '#c39e80')
-  light.addColorStop(.77, '#a09189')
-  light.addColorStop(1, '#857786')
+  light.addColorStop(0, '#d2b98f')
+  light.addColorStop(.39, '#bba589')
+  light.addColorStop(.77, '#9b9288')
+  light.addColorStop(1, '#73747e')
   c.fillStyle = light
   c.fillRect(-east,-north,2*east,2*north)
-
-  // A sun-bleached circular mural beneath the long centre rail.
-  c.save()
-  c.globalAlpha = .66
-  c.rotate(-.17)
-  for (const [r,fill] of [[9.5,ink],[9.25,ivory],[9,ink],[8.3,gold],[7.94,'#16646d']]) {
-    disc(c, fill, 0, 0, r)
-  }
-  for (let i=0; i<18; i++) {
-    c.rotate(PI/9)
-    poly(c, '#54bab743', 0,0,-.64,-7.84,.64,-7.84)
-  }
-  paw(c,0,-3.1,3.7,gold)
-  poly(c, ink, -10.4,1, 11,-.7, 10,3, -11.4,4.7)
-  label(c,'PUP ’N’ SUDS',0,2,18.7,2.75,ivory)
-  label(c,'DOG WASH',0,5.5,7.2,1.43,gold)
-  c.restore()
 
   for (const sign of [1,-1]) {
     c.save()
@@ -241,18 +199,43 @@ function concrete(c,w,h) {
     shade.addColorStop(1, '#33234500')
     c.fillStyle = shade
     c.fillRect(-east,-north,6,2*north)
-    c.fillStyle = '#e9b57c'
-    c.fillRect(-east,-north,east*2,.16)
-    c.fillRect(-east,-north,.16,north*2)
-    c.fillStyle = '#62384d'
-    c.fillRect(-east,-north,east*2,.07)
-    c.fillRect(-east,-north,.07,north*2)
-    c.globalAlpha = .71
-    label(c,sign>0?'SOUL SKATERS':'X-BLADZ',0,-41,sign>0?17:12,2.4,ivory)
+    const end = c.createLinearGradient(0,-north,0,-north+5)
+    end.addColorStop(0, '#25212c58')
+    end.addColorStop(.25, '#25212c27')
+    end.addColorStop(1, '#25212c00')
+    c.fillStyle = end
+    c.fillRect(-east,-north,2*east,5)
     c.restore()
   }
 
   const rand = seed(574)
+  // Old slide marks run in pairs through the turns. Keep their radii large
+  // compared with the fine, repeated grain in the floor's second texture.
+  for (let i=0; i<134; i++) {
+    const x=rand()*east*2-east, y=rand()*north*2-north
+    const angle=rand()*2*PI, r=2+rand()*6
+    for (const offset of [0,.17]) {
+      c.beginPath()
+      c.arc(x,y,r+offset,angle,angle+.17+rand()*.51)
+      c.strokeStyle = i%5 ? '#261e201e' : '#fcecd440'
+      c.lineWidth = .027+rand()*.047
+      c.stroke()
+    }
+  }
+  // Flush drainage covers at the foot of the transitions.
+  for (const sign of [-1,1]) {
+    for (let d=-36;d<=36;d+=18) {
+      const x = (east-1.25)*sign
+      disc(c,'#241e257a',x,d,.385)
+      disc(c,'#a29080',x,d,.33)
+      disc(c,'#535252',x,d,.276)
+      for (let j=-2;j<=2;j++) {
+        const span = Math.sqrt(.0625-j*j*.0081)
+        c.fillStyle = '#aba193'
+        c.fillRect(x+.09*j,-span+d,.036,span*2)
+      }
+    }
+  }
   for (const f of parkRamps) {
     const l = f.length/2, b = f.base
     c.save()
@@ -261,7 +244,13 @@ function concrete(c,w,h) {
     for (const sign of [1,-1]) {
       c.save()
       c.scale(sign,sign)
-      for (let i=0; i<3; i++) arrow(c,0,l+.5+i*.76,.99,'#ffedb8c0')
+      const toe = c.createLinearGradient(0,l,0,l+1.45)
+      toe.addColorStop(0, '#241e2182')
+      toe.addColorStop(.12, '#33261d2b')
+      toe.addColorStop(1, '#37281a00')
+      c.fillStyle = toe
+      c.fillRect(-b,l,2*b,1.45)
+      // Scuff patterns follow the approach and landing, fading outward.
       for (let i=0; i<172; i++) {
         const x = (rand() - .5) * b*1.68
         const y = l + rand()**2*3.8
@@ -272,8 +261,8 @@ function concrete(c,w,h) {
       c.restore()
     }
     for (let j=1; j<=6; j++) {
-      c.fillStyle = '#1e19351b'
-      const r = .05 + j*j*.019
+      c.fillStyle = '#17171e24'
+      const r = .034 + j*j*.014
       c.fillRect(-b-r,-l-r,2*b+2*r,2*l+2*r)
     }
     const sx = f.height*(1.18*f.cos+.95*f.sin), sy = f.height*(.95*f.cos-1.18*f.sin)
@@ -288,11 +277,11 @@ function concrete(c,w,h) {
     c.rotate(f.angle)
     c.fillStyle = '#21192f24'
     c.fillRect(-.16,-l,.32,2*l)
-    c.fillStyle = '#24162f9e'
+    c.fillStyle = '#222232b3'
     const x = f.height*(1.18*f.cos+.95*f.sin), y = f.height*(.95*f.cos-1.18*f.sin)
-    c.fillRect(x-.087,-l+y,.174,2*l)
+    c.fillRect(x-.06,-l+y,.12,2*l)
     c.strokeStyle = c.fillStyle
-    c.lineWidth = .135
+    c.lineWidth = .1
     const posts = supports(f)
     for (const d of posts) {
       const ao = c.createRadialGradient(0,d,.08,0,d,.65)
@@ -307,15 +296,11 @@ function concrete(c,w,h) {
       c.lineTo(x,d+y)
     }
     c.stroke()
-    for (const sign of [-1,1]) {
-      c.fillStyle = '#fee1ac96'
-      for (let d=-l;d<l;d+=1.25) c.fillRect(sign*.69,d,.07,.72)
-    }
     c.restore()
   }
   palmShade(c)
   c.resetTransform()
-  weather(c.canvas,.67)
+  weather(c.canvas,.47)
 }
 
 function supports(f) {
@@ -323,11 +308,10 @@ function supports(f) {
   return Array.from({length:n+1}, (_,i)=>(i/n-.5)*(f.length-.52))
 }
 
-// Each ramp has a plywood top, painted riser and two styles of quarter pipe.
-// Fit all three and the variations into one atlas.
+// Plywood, old poured concrete, kick panels and tiled transitions.
+// The texture coordinates follow the timber grain even on tapered faces.
 function artwork(c) {
   const rand = seed(654)
-  const tags = ['NUNYA!', 'SKATE HARD', 'SOUL', 'BEACH ’98', 'DOG WASH', 'X-BLADZ', 'SKATE FOR FUN', 'VENICE']
   function panel(x,y,w,h,draw) {
     c.save()
     c.translate(x,y)
@@ -342,144 +326,246 @@ function artwork(c) {
     c.fillRect(x,y,w,h)
   }
   function scuffs(w,h) {
-    for (let i=0; i<1600; i++) {
+    for (let i=0; i<2000; i++) {
       const x = rand()*w, y = rand()*h
       const n = rand()**5*92
-      poly(c, i%3 ? '#1e17291a' : '#fff0b337', x,y,x+rand()*5,y,x+n*(rand()-.5),y+n)
+      poly(c, i%3 ? '#221e2126' : '#fff0d137',x,y,x+rand()*3,y,x+n*(rand()-.5),y+n)
+    }
+    for (let i=0; i<92; i++) {
+      const x = rand()*w, y = rand()*h
+      c.beginPath()
+      c.moveTo(x,y)
+      c.quadraticCurveTo(x+rand()*35-18,y+80,x+rand()*76-38,y+40+rand()*164)
+      c.strokeStyle = '#2c201c27'
+      c.lineWidth = .4+rand()*2.4
+      c.stroke()
     }
   }
-  teams.forEach(([name,base,accent],i)=>{
+  function screw(x,y,r=1.4) {
+    disc(c,'#fff3caad',x,y+1,r)
+    disc(c,'#382b27',x,y,r)
+    disc(c,'#887668',x,y,r*.58)
+  }
+  const decks = ['#c38c54','#97634b','#b49570','#aca295']
+  decks.forEach((base,i)=>{
     panel(512*i,0,512,512,()=>{
-      // Strips of birch ply, countersunk screws and a bolted steel toe plate.
-      rect('#c28f65',0,0,512,512)
-      for (let j=0; j<2600; j++) {
-        rect(j%2 ? '#ffe1a41d' : '#81343c1a',rand()*512,rand()*512-32,rand()*2,rand()*80)
+      rect(base,0,0,512,512)
+      if (i===3) {
+        // Original cast concrete banks, older than the portable ply ramps.
+        for (let j=0;j<4500;j++) {
+          rect(j%2?'#28262732':'#f6e7d646',rand()*512,rand()*512,1+rand()**3*2,rand()*2)
+        }
+        for (const x of [128,384]) {
+          rect('#5a5148',x,0,1.4,512)
+          rect('#e8dbc9',x+1.4,0,1.3,512)
+        }
+        rect('#554c43',0,505,512,3)
+        rect('#2d292493',0,0,512,5)
+        scuffs(512,512)
+        return
       }
-      for (let x=32; x<480; x+=112) {
-        for (let y=0; y<512; y+=246) {
-          rect(rand()>.5 ? '#59262c19' : '#ffcd8522',x,y,112,246)
-          rect('#6f4543',x,y,1.6,246)
-          rect('#6f4543',x,y,112,1.5)
-          rect('#f6ba82',x+2,y,1.1,246)
-          for (let k=0; k<6; k++) {
-            for (const u of [x+6,x+106]) disc(c,'#663c3d',u,y+k*46+7,1.6)
+      // Long strands curl around occasional knots in the veneer.
+      for (let j=0; j<520; j++) {
+        const x = j-4
+        const a = 2.4*Math.sin(x*.046)
+        c.beginPath()
+        c.moveTo(x,0)
+        for (let y=0; y<=530; y+=11) {
+          c.lineTo(x+a*Math.sin(y*.04+x*.008)+1.4*Math.sin(y*.063+x*.015),y)
+        }
+        c.lineWidth = .3+rand()*1.5
+        c.strokeStyle = j%2 ? '#f2d8b124' : '#53301e22'
+        c.stroke()
+      }
+      for (let j=0; j<25; j++) {
+        const x=rand()*512, y=rand()*512
+        for (let k=1;k<5;k++) {
+          c.beginPath()
+          c.ellipse(x,y,k+.6,3.1*k,.05,0,PI*2)
+          c.lineWidth = k===1 ? 1.7 : .6
+          c.strokeStyle = k===1 ? '#4d2d245d' : '#5133212e'
+          c.stroke()
+        }
+      }
+      for (let x=-24; x<512; x+=94) {
+        for (let y=0; y<512; y+=244) {
+          rect(rand()>.5 ? '#49342c1f' : '#fbd19c23',x,y,94,244)
+          rect('#5c4031',x,y,.97,244)
+          rect('#583e2f',x,y,94,1.16)
+          rect('#ffddac',x+1,y,.88,244)
+          for (let k=0; k<7; k++) {
+            for (const u of [x+4,x+90]) screw(u,y+k*38+6,1.03)
           }
         }
       }
-      for (const sign of [1,-1]) {
+      if (i===0) {
+        // A faded local sponsor's sticker, tucked clear of the riding line.
         c.save()
-        if (sign<0) c.transform(-1,0,0,1,512,0)
-        poly(c,base,0,0,210,0,26,208,42,454,0,510)
-        rect(ink,0,0,34,512)
-        rect(accent,12,0,20,512)
-        for (let k=0;k<10;k++) {
-          const y=k*56
-          poly(c,ink,12,y+26,33,y,33,y+26,12,y+52)
-        }
-        rect(ink,49,284,8,228)
-        rect(accent,57,284,5,228)
+        c.translate(101,427)
+        c.scale(1.17,1.17)
+        c.rotate(-.095)
+        c.globalAlpha = .8
+        rect('#e1d5b6',-45,-17,90,34)
+        rect('#304646',-43,-15,86,30)
+        c.font = '900 15px "Barlow Condensed",sans-serif'
+        c.textAlign = 'center'
+        c.fillStyle = '#e8d4a7'
+        c.fillText('PUP ’N’ SUDS',0,2,74)
+        c.font = '700 7px "Barlow Condensed",sans-serif'
+        c.fillText('VENICE  /  CA',0,10)
         c.restore()
       }
-      poly(c,base,0,0,512,0,512,42,256,176,0,42)
-      for (let n=0;n<3;n++) {
-        arrow(c,256,39+n*47,100,ink)
-        arrow(c,256,32+n*47,100,accent)
+      // Remnants of paint on the last few inches of old plywood.
+      if (i!==2) {
+        rect(i===0?'#315958bd':'#772f23b3',0,0,512,39)
+        rect('#e3c19acd',0,35,512,3)
+        for (let j=0;j<390;j++) rect(base,rand()*512,rand()*37,rand()*3,rand()**4*21)
       }
-      if (!i) paw(c,256,251,60,ivory)
-      else if (i===1) label(c,'X',256,250,114,108,base)
-      else label(c, i===2 ? '98' : 'CA',256,256,110,82,ivory)
-      poly(c,base,84,327,454,294,433,386,65,411)
-      label(c,name,256,348,328,57,i===1 ? ivory : accent)
-      rect('#352131',0,482,512,30)
-      rect('#998085',0,486,512,23)
-      rect('#f8c49b',0,486,512,3)
-      for (let x=18;x<512;x+=36) disc(c,ink,x,497,2)
       scuffs(512,512)
+      // Skated-through centres and darkened wax deposits at the lip.
+      const lip = c.createLinearGradient(0,0,0,490)
+      lip.addColorStop(0,'#1d1b1acf')
+      lip.addColorStop(.087,'#28140b32')
+      lip.addColorStop(.46,'#ffe3b718')
+      lip.addColorStop(.97,'#4c38261e')
+      lip.addColorStop(1,'#201d1a78')
+      rect(lip,0,0,512,490)
+      for (let n=0;n<260;n++) {
+        const x=rand()*512
+        rect(n%2?'#31252025':'#ffebcc44',x,0,rand()*2.6,14+rand()**4*97)
+      }
+      const steel = c.createLinearGradient(0,490,0,512)
+      steel.addColorStop(0,'#4a4646')
+      steel.addColorStop(.09,'#d5ccc0')
+      steel.addColorStop(.62,'#908b82')
+      steel.addColorStop(.84,'#b7aea2')
+      steel.addColorStop(1,'#3e3938')
+      rect(steel,0,490,512,22)
+      for (let x=10;x<512;x+=26) screw(x,500,1.72)
     })
     panel((i%2)*1024,512+Math.floor(i/2)*160,1024,160,()=>{
-      rect(base,0,0,1024,160)
-      for(let x=0;x<1024;x+=64) {
-        poly(c, '#32152e40',x,160,x+36,160,x+144,0,x+108,0)
+      if (i===3) {
+        rect('#867f74',0,0,1024,160)
+        rect('#625b51',0,145,1024,16)
+        // Separate paintings on the banks across the plaza. Their paint
+        // bleeds past the stencils, with a few chips exposing older layers.
+        const flecks = seed(1701)
+        for (let side=0;side<2;side++) {
+          c.save()
+          c.translate(side*512,0)
+          c.scale(.5,1)
+          const colour = side===0 ? '#345653' : '#8f4e37'
+          c.globalAlpha = .83
+          for(let j=0;j<95;j++) {
+            const x=280+flecks()*470, y=87+flecks()*40
+            disc(c,colour,x,y,6+flecks()*19)
+            rect(colour,x,y,3,flecks()**3*51)
+            disc(c,colour,x-63+flecks()*112,42+flecks()*102,flecks()*4)
+          }
+          poly(c,colour,158,119,453,48,828,99,506,130)
+          poly(c,'#dab680',286,128,705,105,766,114,425,127)
+          label(c,side===0?'SKATE FOR FUN':'’98',517,88,side===0?384:148,side===0?39:59,'#e4d4b6',true)
+          for(let j=0;j<360;j++) rect('#928571',240+flecks()*544,34+flecks()*108,flecks()*6,flecks()*2)
+          c.restore()
+        }
+        for(let x=0;x<1024;x+=128) rect('#554c4399',x,0,1.1,160)
+        scuffs(1024,160)
+        return
       }
-      rect(ink,0,134,1024,26)
-      rect(accent,0,133,1024,6)
-      label(c,name,512,86,386,60,ivory)
-      for (const x of [243,781]) label(c,'★',x,99,50,43,accent)
+      // Sheet-steel skirts backed by bolted angle iron.
+      rect(['#36474a','#633c34','#584f48','#373b3e'][i],0,0,1024,160)
+      for(let x=0;x<1024;x+=128) {
+        rect('#181b1e98',x-3,0,7,160)
+        rect('#ddc6a38c',x+4,0,2,160)
+        for (let y=16;y<144;y+=28) screw(x,y,2.3)
+      }
+      if (i===0) {
+        c.save()
+        c.globalAlpha = .53
+        label(c,'Westside',529,97,201,43,'#dec8a6',true)
+        c.restore()
+      }
+      if (i===1) {
+        c.save()
+        c.globalAlpha = .47
+        c.font = 'italic 900 68px "Barlow Condensed",sans-serif'
+        c.fillStyle = '#d4bd95'
+        c.textAlign = 'center'
+        c.fillText('X-BLADZ',512,116,276)
+        c.restore()
+      }
+      rect('#241f1e',0,143,1024,17)
+      rect('#99806b',0,141,1024,2)
       scuffs(1024,160)
     })
   })
-  // Across an eight-panel repeat, alternate bright wheatpaste, a handstyle
-  // tag and plainer stretches of exposed, skated concrete.
-  tags.forEach((tag,i)=>{
-    const [,base,accent] = teams[i%4]
+  for (let i=0; i<8; i++) {
     panel((i%2)*1024,832+Math.floor(i/2)*304,1024,304,()=>{
       const gradient = c.createLinearGradient(0,0,0,304)
-      gradient.addColorStop(0,'#412036')
-      gradient.addColorStop(.12,'#98635b')
-      gradient.addColorStop(.53,'#d39376')
-      gradient.addColorStop(1,'#c38a79')
+      gradient.addColorStop(0,'#343439')
+      gradient.addColorStop(.11,'#85796e')
+      gradient.addColorStop(.59,'#c2af95')
+      gradient.addColorStop(1,'#ae9d8d')
       rect(gradient,0,0,1024,304)
       for(let x=0;x<1024;x+=256) {
-        rect('#64364099',x,0,2,304)
-        rect('#f7c79588',x+2,0,2,304)
+        rect('#473c318a',x,0,1.6,304)
+        rect('#ffebce96',x+1.6,0,1.3,304)
       }
-      if(i%2===0 || i===5) {
-        for(let j=0;j<86;j++) {
-          const x = rand()*640+184, y = rand()*110+83
-          disc(c,base,x,y,rand()*44)
-          rect(base,x,y,3,rand()*92)
-          disc(c,base,x+rand()*172-86,rand()*201+63,rand()**3*7)
-        }
-        poly(c,base,85,201,602,60,968,109,424,227)
-        poly(c,accent,174,250,631,201,812,210,264,231)
-        label(c,tag,512,151,615,102, i===2? gold : ivory,true)
-      } else {
-        for(let j=0; j<3; j++) {
-          c.save()
-          c.translate(210+rand()*610,145+rand()*80)
-          c.rotate(rand()-.5)
-          label(c, tags[(j+i*2+1)%8], 0, 0, rand()*139+125, rand()*29+27, j===0 ? accent : base,true)
-          c.restore()
-        }
+      if (i<2) {
+        // Two isolated hand-painted marks along opposite runs of coping.
+        c.globalAlpha = .62
+        label(c,i===0?'Nunya':'SOUL',508,131,i===0?341:302,70,i===0?'#e7d4b7':'#d1b586',true)
+        c.globalAlpha = 1
       }
-      // Worn pool tile along the coping.
-      rect(ink,0,0,1024,39)
-      for (let x=0; x<1024; x+=16) {
-        for (let y=0; y<2; y++) rect((x/16+y)%2 ? base : ivory,x,7+y*15,15,14)
+      for (let n=0;n<68;n++) {
+        const x = rand()*1024
+        c.beginPath()
+        c.moveTo(x,14)
+        c.bezierCurveTo(x+13,84,x-83,147,x-156*rand(),304)
+        c.strokeStyle = n%3 ? '#33292927' : '#fce8bc4f'
+        c.lineWidth = .75+rand()*2.5
+        c.stroke()
       }
-      rect(gold,0,40,1024,5)
       scuffs(1024,304)
+      // Sun-faded pool tile and salt stains under the coping.
+      rect('#d8bfa7',0,3,1024,22)
+      for (let x=0; x<1024; x+=16) {
+        rect(rand()<.7?'#40595b':'#526664',x,7,15,14)
+        rect('#44342530',x+rand()*11,22,rand()*4,rand()**3*74)
+      }
+      rect('#292d32',0,1,1024,6)
+      for (let n=0; n<140; n++) {
+        const x = rand()*1024
+        rect(n%2 ? '#281e2044' : '#ffe8bf5e',x,0,rand()*4,15+rand()**4*38)
+      }
     })
-  })
-  weather(c.canvas,1.17)
+  }
+  weather(c.canvas,.85)
 }
 
 function spine(map, metal, f, i) {
-  const index = [0,2,3,1,0,3,2,1][i%8]
-  const w=f.ridge, l=f.length/2, h=f.height, strips=24
+  const index = [0,2,3,3,2,0,1,1][i%8]
+  const w=f.ridge, l=f.length/2, h=f.height
   for (const s of [1,-1]) {
     const b=local(f,s*f.base,0,-s*l), q=local(f,s*w,h,0)
+    const a=local(f,-s*f.base,0,-s*l), p=local(f,-s*w,h,0)
     const lit = s*(f.sin-f.cos)>0
-    const corner = (k,j)=>{
-      const t = j/strips
-      return local(f,k*s*(f.base+(w-f.base)*t),h*t,-s*l*(1-t))
-    }
-    // Short strips prevent the printed decks shearing diagonally as they taper.
-    const low = new THREE.Color(lit?'#ffc995':'#aaa9cf')
-    const high = new THREE.Color(lit?'#fff8e6':'#e7d6d4')
-    const shade = Array.from({length:strips+1},(_,j)=>low.clone().lerp(high,j/strips).getHex())
-    for (let j=0; j<strips; j++) {
-      map.mapped(corner(-1,j),corner(1,j),corner(1,j+1),corner(-1,j+1),
-        [index*512+2,2+508*(strips-1-j)/strips,508,508/strips],shade[j],shade[j+1])
-    }
+    // Use only the centre of the ply at the narrower ridge, maintaining
+    // parallel seams and constant screw spacing over the full deck.
+    const mid=(index*512+256)/2048, span=254/2048, top=span*w/f.base
+    map.face(a,b,q,p,lit?'#e5c097':'#a8abc1',lit?'#fff6dc':'#e2d9d7')
+    map.uvs.push(mid-span,.751,mid+span,.751,mid+top,.999,mid-top,.999)
     const near=local(f,s*f.base,0,s*l)
     const lightSide = s*(f.cos+f.sin)<0
-    map.triangle(b,near,q,lightSide ? '#e1ab87':'#897593', lightSide ? '#ffeacc':'#d7b5b3')
+    map.triangle(b,near,q,lightSide ? '#cea98b':'#7d7e8a', lightSide ? '#ffeacc':'#cbb8ad')
     const u = index%2*.5 + .002, v = 1-(512+Math.floor(index/2)*160+158)/2048
-    map.uvs.push(u,v,u+.496,v,u+.248,v+.075)
-    metal.pole(b,q,.037,'#ffcf85','#492336',.037,6)
+    if (index===3) {
+      const start=u+(i===2?0:.25)
+      map.uvs.push(start,v,start+.246,v,start+.123,v+.075)
+    } else map.uvs.push(u,v,u+.496,v,u+.248,v+.075)
+    if (index!==3) metal.pole(b,q,.029,'#ccc1a9','#3f3833',.029,5)
   }
-  metal.pole(local(f,-w,h,0),local(f,w,h,0),.057,'#fff0bc','#33243c',.057,8)
+  metal.pole(local(f,-w,h,0),local(f,w,h,0),.048,'#e2c496','#332e2d',.048,8)
 }
 
 // Wrap the four faces around the same nested rectangles as ground(). End
@@ -489,8 +575,8 @@ function transitions(map, metal) {
   for (let side=0; side<4; side++) {
     const s = side<2 ? 1 : -1
     const count = side%2 ? 7 : 5
-    const rim = new THREE.Color(['#8a728c','#ffdc9d','#ffcb8a','#866883'][side])
-    const base = new THREE.Color(['#fff3e4','#b5a4c2','#d9c6d5','#ffefd8'][side])
+    const rim = new THREE.Color(['#717782','#ffe2b6','#f9daac','#757787'][side])
+    const base = new THREE.Color(['#c2bcc0','#b5acb0','#c1b6af','#ddd0b9'][side])
     const shade = Array.from({length:steps+1},(_,j)=>base.clone().lerp(rim,j/steps).getHex())
     const point = (i,j)=>{
       const r=radius*sin(PI*.5*j/steps)
@@ -500,38 +586,36 @@ function transitions(map, metal) {
       return [x,ground(x,d),d]
     }
     for (let i=0;i<count;i++) {
-      const index=(i+side*3)%8
+      const index = side===0 && i===2 ? 0 : side===3 && i===1 ? 1 : 2+(i+side*3)%6
       for (let j=0;j<steps;j++) {
         map.mapped(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),
           [index%2*1024+1,832+Math.floor(index/2)*304+2+(steps-1-j)*300/steps,1022,300/steps],
           shade[j],shade[j+1])
       }
-      metal.pole(point(i,steps),point(i+1,steps),.097,'#ffe3ae','#382d48',.097,8)
+      metal.pole(point(i,steps),point(i+1,steps),.067,'#dccead','#433d38',.067,8)
     }
   }
 }
 
 function rail(m,f,i) {
   const l=f.length/2, h=f.height
-  const [,paintColor,accent]=teams[i%4]
+  const paintColor = ['#344143','#32373a','#4b4542'][i%3], accent = '#6f6150'
   const first = m.vertices.length/3
   const colors = ['#655563','#947e7e','#a09094','#b5aeb5','#dbd1b9','#fde0a8',
     '#d48e64','#704653','#674050','#432d38','#302439','#302436','#302439','#3f3240','#544055','#716270']
-  const point = (j,d)=>local(f, .083*cos(j*PI/8),h-.083+.083*sin(j*PI/8),d)
+  const point = (j,d)=>local(f, .059*cos(j*PI/8),h-.059+.059*sin(j*PI/8),d)
   for (let j=0;j<16;j++) {
     m.face(point(j,-l),point(j+1,-l),point(j+1,l),point(j,l),colors[j])
   }
   for (let j=0;j<16;j++) {
-    for (const d of [-l,l]) m.triangle(local(f,0,h-.083,d),point(j,d),point(j+1,d),accent,ink)
+    for (const d of [-l,l]) m.triangle(local(f,0,h-.059,d),point(j,d),point(j+1,d),accent,ink)
   }
   for (const d of supports(f)) {
     const pole = (y,end,r,light,shade,endR=r)=>m.pole(local(f,0,y,d),local(f,0,end,d),r,light,shade,endR,6)
-    pole(0,.08,.21,'#b98772',ink,.08)
-    pole(.08,h-.115,.065,paintColor,ink)
-    pole(h-.19,h-.115,.086,'#907f73',ink,.089)
-    pole(h-.32,h-.19,.084,accent,'#773445')
-    pole(.068,.15,.104,accent,'#55283e',.076)
-    pole(.013,.027,.209,'#553c46',ink,.204)
+    pole(.02,.078,.158,'#8d7660',ink,.068)
+    pole(.07,h-.085,.049,paintColor,ink)
+    pole(h-.135,h-.08,.056,'#64554e',ink,.059)
+    pole(.006,.025,.163,'#553c36',ink)
   }
   return first
 }
@@ -565,11 +649,15 @@ export function buildParkSurfaces(scene) {
   tile.channel = 1
   tile.wrapS = tile.wrapT = THREE.RepeatWrapping
   tile.repeat.set(east/6,north/6)
-  scene.add(new THREE.Mesh(floor,finish({
+  const concreteMesh = new THREE.Mesh(floor,finish({
     map:paint(east*44,north*44,concrete),lightMap:tile,lightMapIntensity:PI*1.67,
-  },'CONCRETE')))
+  },'CONCRETE'))
   const mat = { vertexColors:true, side:THREE.DoubleSide }
   const steel = metal.build(finish(mat,'STEEL'))
   smoothRails(steel,offsets)
-  scene.add(map.build(finish({...mat,map:paint(2048,2048,artwork)},'DECK')),steel)
+  const bowl = map.build(finish({...mat,map:paint(2048,2048,artwork)},'DECK'))
+  // The timed jam projects its stencil directly onto these two surfaces.
+  concreteMesh.name = 'park-floor'
+  bowl.name = 'park-decks'
+  scene.add(concreteMesh,bowl,steel)
 }

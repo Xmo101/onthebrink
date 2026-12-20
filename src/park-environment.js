@@ -2,78 +2,45 @@ import * as THREE from 'three'
 import { Block, seed, paint, palm, crowd, store, pier, ocean, coastAtlas, shopAtlas } from './boardwalk.js'
 import { halfWidth, halfLength, radius } from './park-layout.js'
 
-const ink = '#231a32', metal = '#664253', rim = '#ffb865', cream = '#fff1be'
-const flags = ['#ef5242', '#ffcb44', '#41bcac', '#ffefd1']
-
-// Four vinyl banners on a single, mipmapped sheet. All coordinates in Block
-// use a 2048-square grid, independent of the actual canvas resolution.
+const ink = '#22212a', metal = '#56484a', rim = '#c9a97a', cream = '#e2cfaf'
+// The venue header and three local supporters share one vinyl sheet.
 function branding(c) {
   const rand = seed(113)
-  const label = (text, x, y, width, height, color, brush = false) => {
-    c.save()
-    c.translate(x, y)
-    c.font = brush ? '160px "Permanent Marker", "DejaVu Sans", sans-serif'
-      : '900 160px "Barlow Condensed", "DejaVu Sans", sans-serif'
-    c.textBaseline = 'middle'
-    c.textAlign = 'center'
-    const bounds = c.measureText(text)
-    c.transform(width/bounds.width, 0, -.19, height/(bounds.actualBoundingBoxAscent + bounds.actualBoundingBoxDescent), 0, 0)
-    const mid = (bounds.actualBoundingBoxAscent - bounds.actualBoundingBoxDescent)*.5
-    c.lineJoin = 'round'
-    c.strokeStyle = ink
-    c.lineWidth = 20
-    c.strokeText(text, 0, mid + 7)
-    c.fillStyle = color
-    c.fillText(text, 0, mid)
-    c.restore()
-  }
-  const stripe = (x,y,w,h,color) => {
-    c.fillStyle = color
-    c.fillRect(x,y,w,h)
-  }
   const banners = [
-    ['SOUL SKATERS', 'VENICE  BEACH   •   CA', '#147d80', '#2ac2ae', '#ffda50'],
-    ['X-BLADZ', 'PRO   •   INLINE   •   TOUR', '#782247', '#de3130', '#ff6842'],
-    ['PUP ’N’ SUDS', 'DOG WASH   •   VENICE', '#216b85', '#319aaf', '#ffca3b'],
-    ['SKATE FOR FUN', 'BOARDWALK   •   98', '#b45833', '#f48b42', '#6be6d5']
+    ['VENICE BEACH','OCEAN FRONT WALK   /   LOS ANGELES','#203437','#d2b87a'],
+    ['X-BLADZ','PRO   INLINE   TOUR','#50302d','#dd6438'],
+    ['PUP ’N’ SUDS','DOG WASH   •   VENICE','#23474b','#e6b350'],
+    ['SOUL SKATERS','SOUTHERN CALIFORNIA   •   1998','#2d2d2c','#a05135']
   ]
-  banners.forEach(([title, sub, dark, light, accent], i) => {
+  banners.forEach(([title, sub, dark, accent], i) => {
     c.save()
-    c.translate(0, 512*i)
+    c.translate(0,512*i)
     c.beginPath()
     c.rect(0,0,2048,512)
     c.clip()
-    stripe(0,0,2048,512,ink)
-    c.save()
-    c.transform(1, -.035, -.28, 1, 120, 30)
-    stripe(54,65,1750,407,dark)
-    for (let j = 0; j < 55; j++) {
-      stripe(33 + rand()*200, 67 + rand()*376, 1430 + rand()*380, 1 + rand()*37, light)
-    }
-    for (const x of [-104, 1690]) {
-      for (let j=0; j<5; j++) {
-        for (let k=0; k<7; k++) {
-          if ((j+k)%2) stripe(x + j*62, k*62 + 42, 62, 62, j%3 ? cream : accent)
-        }
+    c.fillStyle = dark
+    c.fillRect(0,0,2048,512)
+    c.strokeStyle = accent
+    c.lineWidth = 9
+    c.strokeRect(37,30,1974,452)
+    c.font = '900 300px "Barlow Condensed",sans-serif'
+    c.textAlign = 'center'
+    c.fillStyle = '#f1e4cf'
+    c.fillText(title,1024,314,1640)
+    c.font = '700 71px "Barlow Condensed",sans-serif'
+    c.fillStyle = accent
+    c.fillText(sub,1024,410)
+    for(const x of [84,1964]) {
+      for (const y of [76,436]) {
+        c.strokeStyle = '#baaa91'
+        c.beginPath()
+        c.arc(x,y,16,0,2*Math.PI)
+        c.stroke()
       }
     }
-    stripe(298,379,1330,63,ink)
-    stripe(123,66,991,11,accent)
-    c.restore()
-    if (i===2) {
-      for (const x of [328, 1720]) {
-        c.fillStyle = accent
-        for (const [u,v,r] of [[0,0,65],[-78,-67,28],[-29,-104,30],[30,-105,29],[78,-65,27]]) {
-          c.beginPath()
-          c.arc(x+u, 265+v, r, 0, Math.PI*2)
-          c.fill()
-        }
-      }
-    }
-    label(title, 1024, 212, [1400,1190,1110,1390][i], 234, i===0 ? accent : cream, i===0 || i===3)
-    label(sub, 1010, 400, 820, 67, cream)
-    for (let k=0; k<8000; k++) {
-      stripe(rand()*2048,rand()*512,1+rand()*11,rand()*5,k%2 ? '#ffcc8330' : '#231a3236')
+    for (let k=0; k<4200; k++) {
+      c.fillStyle = k%2 ? '#dbcfa927' : '#171b194a'
+      c.fillRect(rand()*2048,rand()*512,1+rand()*11,rand()*6)
     }
     c.restore()
   })
@@ -93,7 +60,7 @@ function atlas(draw, cutout = false) {
 function parkAtlas(c) {
   coastAtlas(c)
   // The deck and apartment facades share the unused half of the sand tile.
-  c.fillStyle = '#ecc2a8d1'
+  c.fillStyle = '#c6baa8ec'
   c.fillRect(1024,1024,512,1024)
   const rand = seed(135)
   const paint = (color,x,y,w,h) => {
@@ -233,10 +200,10 @@ function deck(m, leaves, signs, rand) {
     for (let d=-halfLength; d<=halfLength; d+=3) {
       m.box(x,.51,d,.077,1.04,.075,ink,metal,rim)
       m.face([x,.006,d],[x,.006,d+.12],[x+1.34,.006,d-1.36],[x+1.34,.006,d-1.48],'#895757')
-      if (d%12===0 && d<halfLength) {
+      if (d===-18*s) {
         const a=d+1.23, b=d+4.77, u=x-.06*s
         const start=s>0 ? b : a, end=s>0 ? a : b
-        signs.mapped([u,.09,start],[u,.09,end],[u,.98,end],[u,.98,start],banner((d/12+4)%4))
+        signs.mapped([u,.09,start],[u,.09,end],[u,.98,end],[u,.98,start],banner(s>0?1:2))
       }
       if (rand()<.25) {
         crowd(m,x+.6*s,d+.28,rand)
@@ -270,8 +237,8 @@ function lightSpill() {
   }
   const map = paint(128,128,c => {
     const glow = c.createRadialGradient(64,64,0,64,64,64)
-    glow.addColorStop(0,'#ffda87dd')
-    glow.addColorStop(.42,'#ff994538')
+    glow.addColorStop(0,'#ffd99b86')
+    glow.addColorStop(.42,'#ffd1a221')
     glow.addColorStop(1,'#ff773000')
     c.fillStyle = glow
     c.fillRect(0,0,128,128)
@@ -282,7 +249,7 @@ function lightSpill() {
   }))
 }
 
-function tent(m, signs, x, color, sponsor) {
+function tent(m, x, color) {
   const apex = [x,4.62,58]
   m.face([x-4,.009,54.5],[x+4,.009,54.5],[x+6,.009,59],[x-2,.009,59],'#8e5652','#784555')
   for (const u of [x-4,x+4]) {
@@ -292,7 +259,7 @@ function tent(m, signs, x, color, sponsor) {
   m.triangle([x-4,3,61],[x+4,3,61],apex,ink,color)
   for (let k=0; k<8; k++) {
     const u = x-4+k
-    m.triangle([u,3,55],[u+1,3,55],apex,k%2 ? color : '#faa55e',rim)
+    m.triangle([u,3,55],[u+1,3,55],apex,k%2 ? color : '#968069',rim)
   }
   m.box(x,2.8,55,8.41,.4,.07,color,ink)
   m.box(x,2.62,55,8.44,.07,.09,rim,ink)
@@ -311,12 +278,11 @@ function tent(m, signs, x, color, sponsor) {
     m.pole([u,1.22,55.67],[u,1.52,55.67],.08,j%2 ? cream : color,metal)
     m.pole([u,1.52,55.67],[u,1.57,55.67],.052,'#ed6850',ink)
   }
-  signs.mapped([x-2.15,.09,55.27],[x+2.15,.09,55.27],[x+2.15,1.18,55.27],[x-2.15,1.18,55.27],banner(sponsor))
 }
 
 // The contest announcer's platform, tucked under the banner between the
 // two lighting towers. All the amplifier detail goes in the static batch.
-function stage(m, signs, theme) {
+function stage(m, signs) {
   const dark = '#171628', steel = '#756366'
   const cone = (x,y,r,d) => {
     const point = j => [x+r*Math.cos(j*Math.PI/6),y+r*Math.sin(j*Math.PI/6),d]
@@ -342,7 +308,7 @@ function stage(m, signs, theme) {
     }
   }
   m.box(0,1.14,55.42,5.21,1.16,1.31,dark,metal,'#776479')
-  signs.mapped([-2.25,.61,54.74],[2.25,.61,54.74],[2.25,1.66,54.74],[-2.25,1.66,54.74],banner(theme+2))
+  signs.mapped([-2.25,.61,54.74],[2.25,.61,54.74],[2.25,1.66,54.74],[-2.25,1.66,54.74],banner(3))
   for (const x of [-1.4,1.4]) {
     m.box(x,1.79,55.39,.95,.13,.83,'#4d4259',dark,steel)
     m.oval(x,1.86,55.39,.38,.38,dark,14)
@@ -366,19 +332,74 @@ function stage(m, signs, theme) {
   }
 }
 
-// Build both ends in local coordinates so all lettering reads from the floor.
+// A municipal court just off the south promenade. Its fence stops at the
+// park rail, outside the playable bowl even at the height of a wall transfer.
+function court(m) {
+  const white = '#c3b6a1', frame = '#43393a'
+  const line = (x,d,w,h,color=white,y=.025)=>{
+    m.face([x-w/2,y,d-h/2],[x+w/2,y,d-h/2],
+      [x+w/2,y,d+h/2],[x-w/2,y,d+h/2],color)
+  }
+  line(0,67,38,22,'#716463',.01)
+  line(0,67,28,15,'#526763',.02)
+  line(0,67,.07,15)
+  for (const s of [-1,1]) {
+    line(s*14,67,.09,15)
+    line(0,67+7.5*s,28,.09)
+    line(s*11.1,67,5.7,4.8,'#8d5c4c',.023)
+    line(s*8.2,67,.08,4.8)
+    for (const edge of [-1,1]) line(s*11.1,67+edge*2.4,5.8,.08)
+    const x = 14.65*s, board=12.7*s
+    m.pole([x,0,67],[x,3.95,67],.105,'#a29b8a',frame)
+    m.pole([x,3,67],[board,3.55,67],.087,'#b3a08f',frame)
+    m.pole([x,3.95,67],[board,3.95,67],.076,'#b3a08f',frame)
+    m.box(board,3.61,67,.10,1.21,1.9,'#c7bbab','#d7d3c8',white)
+    const u=board-s*.07
+    for(const y of [3.19,3.67]) m.box(u,y,67,.03,.045,.67,frame)
+    for(const d of [66.67,67.33]) m.box(u,3.43,d,.03,.52,.05,frame)
+    // Hoops and short mesh nets.
+    const pt = (j,r,y)=>[board-s*.3+r*Math.cos(j*Math.PI/6),y,67+r*Math.sin(j*Math.PI/6)]
+    for (let j=0;j<12;j++) {
+      m.pole(pt(j,.24,3.06),pt(j+1,.24,3.06),.022,'#bd522f',metal,.022,4)
+      m.pole(pt(j,.24,3.06),pt(j+2,.15,2.68),.009,white,white,.009,3)
+    }
+    m.face([x-.21,.03,67],[x+.18,.03,67],[x-4.47,.03,70.9],[x-4.81,.03,70.9],'#413b3b')
+  }
+  for (let i=-20;i<=20;i+=4) {
+    m.pole([i,0,55.8],[i,3.15,55.8],.054,'#968b7e',frame)
+  }
+  for(const y of [.17,3.13]) m.pole([-20,y,55.8],[20,y,55.8],.05,'#93867b',frame)
+}
+
+function bench(m,x,d) {
+  const wood = '#715449', sunlit = '#c69867'
+  m.face([x-1.6,.012,d-.24],[x+1.6,.012,d-.24],
+    [x+2.28,.012,d-.98],[x-.94,.012,d-.98],'#654f4b','#796052')
+  for (const s of [-1,1]) {
+    m.box(x+s*1.25,.22,d,.12,.44,.5,ink,metal)
+    m.box(x+s*1.25,.62,d+.24,.071,.69,.065,metal,ink)
+  }
+  for (let i=0;i<3;i++) {
+    m.box(x,.45,d+i*.18-.18,3.34,.072,.155,wood,metal,sunlit)
+    m.box(x,.61+i*.14,d+.2,3.34,.118,.054,wood,metal,sunlit)
+  }
+}
+
+// One event stage at the north end, with the public courts to the south.
 function endZone(group, materials, side, rand) {
   const m = new Block(), signs = new Block(), leaves = new Block(), crowdMesh = new Block()
   const end = new THREE.Group()
   if (side<0) end.rotation.y = Math.PI
-  const theme = side>0 ? 0 : 1
-  for (const y of [.4,1.03]) m.box(0,y,52.2,72,.086,.08,ink,metal,rim)
+  for (const y of [.4,1.03]) {
+    m.box(0,y,52.2,72,.086,.08,ink,metal,rim)
+    const d=52.2-y*.95*side
+    m.face([-36,.011,d],[36,.011,d],[36,.011,d+.09],[-36,.011,d+.09],'#765f57')
+  }
   for (let x=-36; x<=36; x+=3) {
     m.box(x,.51,52.2,.077,1.04,.075,metal,ink,rim)
-    if (x%9===0 && x<36) {
-      signs.mapped([x+.5,.1,52.14],[x+4,.1,52.14],[x+4,.98,52.14],[x+.5,.98,52.14],banner(x%18===0 ? theme : theme+2))
-    }
-    if (rand()>.44) {
+    m.face([x,.012,52.2],[x+.08,.012,52.2],[x+side*1.2+.08,.012,52.2-side],
+      [x+side*1.2,.012,52.2-side],'#675355')
+    if (rand()>(side>0 ? .46 : .8)) {
       crowd(crowdMesh,52.91,-x,rand)
       crowd(crowdMesh,52.81,-x-.8,rand)
     }
@@ -388,37 +409,36 @@ function endZone(group, materials, side, rand) {
     palm(m,leaves,s*20,58,9+rand()*4,rand)
     palm(m,leaves,s*23,61,13+rand()*5,rand)
     palm(m,leaves,s*33,59,10+rand()*4,rand)
-    // Steel uprights, cross braces and a suspended line of pennants.
-    const x=9*s
-    for (const u of [x-.43,x+.43]) m.box(u,4.2,56,.12,8.4,.18,ink,metal,rim)
-    for (let i=0; i<10; i++) {
-      const a = i%2 ? .43 : -.43
-      m.pole([x-a,i*.83,56],[x+a,(i+1)*.83,56],.054,rim,metal)
-    }
-    const at = i => [(14+i)*s,7.3-.9*Math.sin(i*Math.PI/20),56]
-    for (let i=0; i<20; i++) {
-      const p = at(i), q=at(i+1), t=at(i+.6)
-      t[1]-=.82
-      t[2]+=.3
-      m.face(p,q,[q[0],q[1]+.04,56],[p[0],p[1]+.04,56],ink)
-      m.triangle(p,at(i+.75),t,flags[i%4],flags[(i+1)%4])
-    }
-    m.pole([34*s,0,56],[34*s,7.45,56],.1,rim,metal)
-    // Vendor tents on the promenade.
-    for (let i=0; i<2; i++) {
-      tent(m,signs,s*(16.1+i*10),i===theme ? '#c24242' : '#278b8c',(i+theme+2)%4)
+    bench(m,s*29,53.8)
+    if (side>0) {
+      // Fabric banner hung from the stage truss.
+      const x=7*s
+      for (const u of [x-.25,x+.25]) m.box(u,3.59,56,.097,7.18,.13,ink,metal,rim)
+      for (let i=0; i<10; i++) {
+        const a = i%2 ? .25 : -.25
+        m.pole([x-a,i*.71,56],[x+a,(i+1)*.71,56],.039,rim,metal)
+      }
+      tent(m,s*17,s>0?'#675348':'#465355')
+    } else {
+      bench(m,s*10,54.2)
+      bench(m,s*22,54.2)
+      palm(m,leaves,s*8,61,11+rand()*5,rand)
     }
   }
-  stage(m,signs,theme)
-  m.box(0,5.82,56,18,4.68,.37,ink,metal,rim)
-  for (let j=-8; j<=8; j+=2) {
-    m.box(j,8.25,55.76,.56,.25,.33,metal,ink,rim)
-    m.box(j,8.23,55.56,.43,.118,.11,cream)
+  if (side>0) {
+    // Broad shade from the overhead sign lands across the promenade.
+    m.face([-2.8,.005,52.62],[11.2,.005,52.62],[15.4,.005,49.34],[1.4,.005,49.34],
+      '#75615b','#886e64')
+    stage(m,signs)
+    m.box(0,5.29,56,14,3.59,.22,ink,metal,rim)
+    signs.mapped([-7,3.55,55.87],[7,3.55,55.87],[7,7.03,55.87],[-7,7.03,55.87],banner(0))
+    end.add(signs.build(materials.signs))
+  } else {
+    court(m)
   }
-  signs.mapped([-9,3.56,55.79],[9,3.56,55.79],[9,8.06,55.79],[-9,8.06,55.79],banner(theme))
   const spectators=crowdMesh.build(materials.base)
   spectators.rotation.y=Math.PI/2
-  end.add(m.build(materials.base),signs.build(materials.signs),leaves.build(materials.leaves),spectators)
+  end.add(m.build(materials.base),leaves.build(materials.leaves),spectators)
   group.add(end)
 }
 
@@ -429,7 +449,7 @@ export function buildParkEnvironment(scene) {
     leaves: atlas(parkAtlas,true), shops: atlas(shopAtlas), signs: atlas(branding)
   }
   scene.background = new THREE.Color('#f4a27e')
-  scene.fog = new THREE.FogExp2('#dc9b85',.0064)
+  scene.fog = new THREE.FogExp2('#cab09e',.0072)
   const group = new THREE.Group()
   group.position.y=radius
   const m = new Block(), leaves = new Block(), signs = new Block()

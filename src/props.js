@@ -469,8 +469,9 @@ export function addProps(scene, run) {
   // Linear fog hides all detail at far. Keep exponential fog to <1% contrast.
   const reach = scene.fog?.far ?? 270
   return (time,d = run.d,current = run) => {
-    const near = d - (current.turn || current.direction < 0 ? reach : 12)
-    const far = d + (current.turn || current.direction !== -1 ? reach : 12)
+    const orbit = current.turn || Math.abs(current.look || 0)>1
+    const near = d - (orbit || current.direction < 0 ? reach : 12)
+    const far = d + (orbit || current.direction !== -1 ? reach : 12)
     let first = 0
     while (first < sections.length && sections[first].end < near) first++
     let last = first

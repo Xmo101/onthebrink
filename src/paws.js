@@ -1,107 +1,87 @@
 import * as THREE from 'three'
+import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js'
+import { paint, seed } from './boardwalk.js'
 
-function pawGeometry() {
-  const pad = new THREE.Shape()
-  pad.moveTo(0,-.46)
-  pad.bezierCurveTo(-.2,-.46,-.36,-.65,-.48,-.41)
-  pad.bezierCurveTo(-.55,-.26,-.26,-.13,-.19,.02)
-  pad.bezierCurveTo(-.11,.17,.11,.17,.19,.02)
-  pad.bezierCurveTo(.26,-.13,.55,-.26,.48,-.41)
-  pad.bezierCurveTo(.36,-.65,.2,-.46,0,-.46)
-  const shapes = [pad]
-  for (const side of [-1,1]) {
-    for (const [x,y,w,h,tilt] of [[.2,.43,.125,.17,.16],[.55,.17,.11,.155,.5]]) {
-      const toe = new THREE.Shape()
-      toe.absellipse(side*x,y,w,h,0,Math.PI*2,false,-side*tilt)
-      shapes.push(toe)
+// A two-colour paint stencil. The four breaks hold the centre of the
+// physical template in place, and the worn paint lets the deck show through.
+function stencil(c) {
+  const rand = seed(483)
+  const tau = Math.PI*2
+  const sand = '#f5db9e', yellow = '#edaa36', navy = '#1c2a2c'
+  c.translate(256,256)
+  for (let i=0; i<4; i++) {
+    const from = tau*i/4+.035
+    const to = from + tau/4-.07
+    for (const [radius,width,paint] of [[224,36,navy],[224,21,yellow],[198,4,sand]]) {
+      c.strokeStyle = paint
+      c.lineWidth = width
+      c.beginPath()
+      c.arc(0,0,radius,from,to)
+      c.stroke()
     }
   }
-  const geo = new THREE.ExtrudeGeometry(shapes,{
-    depth:.16, bevelSize:.043, bevelThickness:.034, bevelSegments:1, curveSegments:6
-  }).translate(0,0,-.08)
-
-  // A honey-coloured enamel face wrapped in a bright gold lip.
-  const { normal,position } = geo.attributes
-  const colors = new THREE.BufferAttribute(new Float32Array(position.count*3),3)
-  const gold = new THREE.Color(0xf58108)
-  const lemon = new THREE.Color(0xffec72)
-  const color = new THREE.Color()
-  for (let i=0; i<position.count; i++) {
-    const z = Math.abs(normal.getZ(i))
-    if (z > .99) color.lerpColors(gold,lemon,(position.getY(i)+.55)/1.15)
-    else if (z > .01) color.setHex(normal.getY(i) > .1 ? 0xffd14e : 0x7e320d)
-    else color.setHex(normal.getY(i) > .2 ? 0xffe796 : 0x943908)
-    colors.setXYZ(i,color.r,color.g,color.b)
+  c.rotate(-.2)
+  c.strokeStyle = navy
+  c.lineWidth = 18
+  c.lineJoin = 'round'
+  c.fillStyle = sand
+  for (const side of [-1,1]) {
+    for (const [x,y,w,h,tilt] of [[45,-107,30,44,.16],[125,-41,26,38,.44]]) {
+      c.beginPath()
+      c.ellipse(x*side,y,w,h,side*tilt,0,tau)
+      c.stroke()
+      c.fill()
+    }
   }
-  return geo.setAttribute('color',colors)
+  c.beginPath()
+  c.moveTo(0,114)
+  c.bezierCurveTo(-42,114,-76,148,-99,109)
+  c.bezierCurveTo(-121,60,-58,34,-39,-1)
+  c.bezierCurveTo(-17,-33,17,-33,39,-1)
+  c.bezierCurveTo(58,34,121,60,99,109)
+  c.bezierCurveTo(76,148,42,114,0,114)
+  c.stroke()
+  c.fill()
+  c.globalCompositeOperation = 'destination-out'
+  c.fillStyle = '#00000092'
+  for (let j=0; j<8900; j++) {
+    c.fillRect(rand()*512-256,rand()*512-256,1+rand()*2,1+rand()**6*15)
+  }
 }
 
-// The reflection slides over each pickup as the medallion spins. Do the
-// work in view space so all five can still share a single instanced draw.
-function enamel() {
-  const material = new THREE.MeshBasicMaterial({ vertexColors:true, fog:false })
-  material.onBeforeCompile = shader => {
-    const varying = 'varying vec3 reflection; varying vec3 localPoint;\n'
-    shader.vertexShader = varying + shader.vertexShader.replace('#include <project_vertex>', /* glsl */`
-      #include <project_vertex>
-      localPoint = position;
-      vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * normal);
-      reflection = reflect(normalize(mvPosition.xyz), n);
-    `)
-    shader.fragmentShader = varying + shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`
-      float sweep = reflection.x * .8 + localPoint.x*.63 + localPoint.y*.23;
-      float glint = 1. - smoothstep(0., .10, abs(sweep));
-      float broad = 1. - smoothstep(0., .32, abs(sweep + .14));
-      outgoingLight += vec3(1.,.91,.63) * (.74 * glint + .31 * broad);
-      #include <opaque_fragment>
-    `)
+// Clip the mark against the same faces the skater rides. Some targets cross
+// a ramp's corner, and a flat billboard would either float or cut through it.
+function markGeometry(surfaces,paw) {
+  const centre = new THREE.Vector3(paw.x,1,-paw.d)
+  const down = new THREE.Euler(-Math.PI/2,0,0)
+  const size = new THREE.Vector3(4.8,4.8,4)
+  const pos = [], uv = []
+  for (const surface of surfaces) {
+    const piece = new DecalGeometry(surface,centre,down,size)
+    pos.push(...piece.attributes.position.array)
+    uv.push(...piece.attributes.uv.array)
+    piece.dispose()
   }
-  return material
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3))
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2))
+  return geo
 }
 
 export function createPaws(scene,run) {
   if (!run.paws?.length) return () => {}
-  const paws = new THREE.InstancedMesh(pawGeometry(),enamel(),run.paws.length)
-  // Billboard the halos in view space so they stay visible when the paw turns edge-on.
-  const glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4,3.4),
-    new THREE.ShaderMaterial({
-      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
-      vertexShader:`
-        varying vec2 offset;
-        void main() {
-          offset = uv * 2.0 - 1.0;
-          vec4 center = modelViewMatrix * instanceMatrix * vec4(0.,0.,0.,1.);
-          center.xy += position.xy;
-          // Push the halo behind the whole paw without shifting it on screen.
-          center.xyz *= 1. + .8 / max(.1, -center.z);
-          gl_Position = projectionMatrix * center;
-        }`,
-      fragmentShader:`
-        varying vec2 offset;
-        void main() {
-          float falloff = max(0., 1. - length(offset));
-          gl_FragColor = vec4(1., .55, .09, .67 * falloff * falloff);
-        }`
-    }),run.paws.length)
-  paws.frustumCulled = glow.frustumCulled = false
-  scene.add(paws,glow)
-  const pose = new THREE.Object3D()
-  function update(time, current = run) {
-    let count = 0
-    for (let i=0; i<current.paws.length; i++) {
-      const paw = current.paws[i]
-      if (paw.used) continue
-      const phase = time*2.5 + i*1.4
-      pose.position.set(paw.x,1.68 + .14*Math.sin(phase),-paw.d)
-      pose.rotation.set(0,phase*.85,.13*Math.cos(phase))
-      pose.updateMatrix()
-      paws.setMatrixAt(count,pose.matrix)
-      glow.setMatrixAt(count,pose.matrix)
-      count++
-    }
-    paws.count = glow.count = count
-    paws.instanceMatrix.needsUpdate = glow.instanceMatrix.needsUpdate = true
+  const surfaces = ['park-floor','park-decks'].map(name=>scene.getObjectByName(name))
+  const material = new THREE.MeshBasicMaterial({
+    map:paint(512,512,stencil), transparent:true, opacity:.91, depthWrite:false,
+    polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
+    side:THREE.DoubleSide, forceSinglePass:true
+  })
+  const marks = run.paws.map(paw=>{
+    const mesh = new THREE.Mesh(markGeometry(surfaces,paw),material)
+    scene.add(mesh)
+    return mesh
+  })
+  return (time,current=run)=>{
+    for (let i=0; i<marks.length; i++) marks[i].visible = !current.paws[i].used
   }
-  update(0)
-  return update
 }

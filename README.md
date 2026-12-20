@@ -6,32 +6,43 @@ A single-player, 3D inline skating game inspired by *Brink!* (1998). Skate to co
 
 ## Play
 
-Use a browser with WebGL 2 and hardware acceleration. A desktop keyboard or a phone in landscape works best. Choose **Skate Park** for a 75-second Pup ’n’ Suds jam. Find all five golden paws and score 12,000. Each paw is worth 1,000. The map shows your heading, the remaining paws, rails and ramps. Park jam records are separate from story scores.
-
-The story now opens on the same hill: Venice Beach is a branching 1.4 km descent to the pier. Choose **Downhill Run** to race it against the clock as Sundown Grade. Both hills have named gaps that pay out when you cross them without touching the ground: car hops, roof gaps, the canal and the pier. You can clear the water off a kicker, grind a rail across it or take a bridge. Take the rooftops, the main street or the banked gully, grind the plaza handrails, pick the truck yard or the rail chain, then clear the canal by the bridge or a kicker. Reach the pier in 80 seconds. This run uses the force-based skating model in `physics.js`: speed comes from stride power, drag and the slope, grip limits how hard you can turn, and jumps and landings are ballistic.
-
-Choose **Story Mode** for the campaign. For untimed practice, select **Free Skate** and pick the park, boardwalk or halfpipe. Both race courses are also available. Pause and select **End run** to finish a practice session.
-
-| Action | Keyboard |
-| --- | --- |
-| Steer | ← → or A D |
-| Accelerate and brake | ↑ ↓ or W S |
-| Jump or pump before a ramp lip | Space |
-| Spin, grab and flip | Z, X and C |
-| Stale grab or rocket air | Steer left or right while tapping X |
-| Keep a combo alive on landing | Hold Shift or V, release to score |
-| Retry or turn around on the beach in Free Skate | R |
-| Pause and resume | Esc or P |
-| Toggle audio and fullscreen | M and F |
-| Navigate menus | Arrow keys, Enter, Esc |
-
-On touchscreens, hold the lightning bolt to accelerate. Slide your thumb left or right on the bolt to steer. Hold **Link** before landing to keep a combo going.
+Use a browser with WebGL 2 and hardware acceleration. Press **Enter** to start a **Free Session** at Venice Skate Park. No clock, collectibles or speed bonuses. To try a line again, tap **L** on flat ground to save your approach. **R** returns you to that spot with the same heading, speed and stride. **Shift + R** clears the start. The marker lasts for this session.
 
 ### First line
 
-In the park, hold **↑** to hit the first ramp. Press **Space** near the top to pump, tap **Z** to spin, then **X** to grab. Land on the center rail and tap **C** for a Makio. Jump off, then hold **Shift** before landing to roll into a wheelie. Jump again or release Shift to bank the combo before the balance meter empties.
+Hold **W** to push toward the first ramp. Hold **Space** as you reach the ramp, then release just before the lip. In the air, tap **Z** and hold **X** to tuck a grab into the spin. Stay straight to land on the center rail and tap **C** to switch to a Makio. Steer right to hop off, or hold **Space** while steering right and release for a longer transfer.
 
-A trick button on flat ground starts a hop. Tap different tricks on a rail to switch grinds. Combining moves increases the multiplier, and repeating a line cuts its value. Chain a rail or ramp with three different moves for a Soul Rush. In a race, stay just behind another skater to build up speed and draft past.
+Tap a trick on the flat for a quick hop. Hold **Shift** before landing to keep your combo going in a wheelie. Release it to bank your points before the balance meter runs out. Tap **H** to hide the display and drag the camera to check your line from the side.
+
+### Controls
+
+| Action | Keyboard and mouse | Standard controller |
+| --- | --- | --- |
+| Steer | ← → or A D | Left stick |
+| Push and brake | ↑ ↓ or W S | RT and LT |
+| Crouch and jump | Hold Space and release | Hold A and release |
+| Spin, grab and flip | Z, X and C | X, Y and B |
+| Stale grab or rocket air | Steer left or right as you grab | Steer left or right as you grab |
+| Link a combo | Hold Shift or V | Hold LB |
+| Mark a start in Free Session | L | Click left stick |
+| Retry | R | Click right stick |
+| Orbit and look back | Drag and Q | Right stick and RB |
+| Toggle HUD | H | View |
+| Pause and resume | Esc or P | Start |
+| Toggle audio and fullscreen | M and F | Menu controls |
+| Navigate menus | Arrow keys, Enter, Esc | D-pad, A, B |
+
+On a touchscreen, hold the lightning bolt to push and slide your thumb sideways to steer. Drag the open part of the screen to look around. In Free Session, pause for **Set start here** and **Back to start**. Landscape mode gives your thumbs more room.
+
+### Other modes
+
+**Park Jam** gives you 75 seconds to find all five golden paws and score 12,000. Each paw is worth 1,000. The map shows the ramps, rails and remaining paws. In the jam, chain a rail or ramp with three different moves for a Soul Rush. Repeating a line reduces its value.
+
+**Downhill Run** takes you down Sundown Grade, a 1.4 km descent to the pier. You have 80 seconds. Link the opening kicker to the ledge, cross the rooftops or skate the banked gully. At the canal you can jump the water, grind a rail across or take a bridge. Both downhill courses have named gaps that pay out when you clear them.
+
+**More Spots** opens the practice courses, including the boardwalk and halfpipe. In Venice Beach free skate, tap **R** to turn around. Pause and choose **End run** to finish.
+
+**Story Mode** starts with the same hill as Downhill Run. In a race, skate close behind a rival to draft, then pull out to pass.
 
 | Chapter | Challenge | Prize |
 | --- | --- | --- |
@@ -40,7 +51,7 @@ A trick button on flat ground starts a hop. Tap different tricks on a rail to sw
 | Canyon Road | With Pup ’n’ Suds, clear six gravel patches. With X-Bladz, finish within 28 seconds. | $200 |
 | Sunset Vert | Match four crew calls and earn 12,000 points in 45 seconds. Your last jump counts. | $400 |
 
-The two downhills and the halfpipe run on the force model in `physics.js`. On the halfpipe you drop in from the deck, and air comes from pumping: press **Space** as you climb a wall to straighten up through the curve and pop off the lip.
+The two downhills and the halfpipe use the force model in `physics.js`. On the halfpipe, press **Space** as you climb the wall to pump through the curve and pop off the lip.
 
 Check **Tape Deck** for hints. Collect the four VHS tapes across either mode to unlock Silver Skates in Free Skate. The game saves story progress, the team choice, tapes, best scores and the audio setting in local storage under `onthebrink:profile:v2`. The save belongs to the current browser and origin. Private browsing and local file settings may limit persistence.
 
@@ -71,7 +82,7 @@ Keep source changes on `main` or a feature branch. The workflow manages the `gh-
 
 ## Working together
 
-The simulation splits each display frame into steps of at most 1/120 second and runs without a canvas. Three.js renders the terrain and animated riders. Web Audio synthesizes the music and skate sounds. The renderer and simulation share course dimensions so changes to rails, ramps and obstacles stay in sync.
+The simulation splits each display frame into steps of at most 1/120 second and runs without a canvas. Three.js renders the terrain and animated riders. Web Audio synthesizes wheel, rail, wind and landing sounds as you skate. Music plays in the menus and results. The renderer and simulation share course dimensions so changes to rails, ramps and obstacles stay in sync.
 
 | Change | Files in `src/` |
 | --- | --- |
@@ -86,7 +97,7 @@ The simulation splits each display frame into steps of at most 1/120 second and 
 | Change the follow camera, lighting and lens effects | `camera.js`, `world.js`, `optics.js` |
 | Adjust the coastline and city skyline | `art/pacific.webp`, `scenery.js`, `horizon.js` |
 | Work on poses, team kit and skate effects | `skater.js`, `jersey.js`, `rider-shadow.js`, `trails.js` |
-| Change menus and controls | `main.js`, `menus.js`, `hud.js`, `icons.js` and the CSS files |
+| Change menus and controls | `main.js`, `gamepad.js`, `menus.js`, `hud.js`, `icons.js` and the CSS files |
 | Compose a loop or effect | `sound.js` |
 
 The camera tracks the ground grade independently of jumps. Each animated skater casts a shadow onto the course using a small silhouette texture. The renderer applies edge smoothing and a color grade before drawing the HUD. If frame times stay above 33 ms at minimum render resolution, it skips that last effects pass until performance recovers.

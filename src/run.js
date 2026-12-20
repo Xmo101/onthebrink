@@ -49,6 +49,10 @@ export class Run {
     this.x = this.y = this.d = this.speed = this.vx = this.vy = 0
     this.score = this.time = this.phase = this.steer = 0
     this.hit = this.boost = this.impact = this.tilt = 0
+    this.push = this.brake = this.jumpStrength = this.loadJump = 0
+    this.charging = false
+    this.session = this.park && this.free
+    this.takeoffSpeed = this.impactSpeed = this.rollDirection = 0
     this.rival = { d: -1.2, x: -3.2, speed: 0, y: 0, phase: 2 }
     this.rivals = index === 1 || index === 2 ? [this.rival, { d:-2.6, x:3.2, speed:0, y:0, phase:1 }] : []
     this.drafting = false
@@ -78,6 +82,20 @@ export class Run {
     if (this.hill) initHill(this, downhill)
   }
 
+  // Only save stable ground starts. Restoring a line resets the live
+  // attempt, never the records, other modes or a timed challenge.
+  sessionMarker() {
+    if (!this.free || !this.park || this.wall || this.grind || this.playerAir ||
+        this.onRamp || this.y > 0 || this.hit) return null
+    return { x:this.x, d:this.d, angle:this.angle, speed:this.speed, phase:this.phase }
+  }
+
+  restoreMarker(mark) {
+    if (!this.free || !this.park || !mark) return
+    const { x,d,angle,speed,phase } = mark
+    Object.assign(this,{ x,d,angle,speed,phase })
+  }
+
   get place() {
     return 1 + this.rivals.filter(other => this.finish === undefined
       ? other.d > this.d : other.finish <= this.finish).length
@@ -92,6 +110,7 @@ export class Run {
     this.pose = this.rotation = this.style = ''
     this.rotationDuration = this.queueTime = this.lineRails = this.links = 0
     this.queued = null
+    this.grip = null
     this.multiplier = 1
     this.perfect = this.offRamp = false
   }
@@ -117,7 +136,7 @@ export class Run {
       this.grinds += this.lineRails
       const varied = this.multiplier >= 2
       const feature = this.lineRails || this.offRamp
-      if (!this.vert && (feature || (varied && !this.repeat))) {
+      if (!this.vert && !this.session && (feature || (varied && !this.repeat))) {
         this.boost = feature && varied ? 2 : 1.15
         if ((this.multiplier >= 3 && feature && !this.repeat) || (this.links && varied)) {
           this.rush = 1.25
@@ -126,7 +145,9 @@ export class Run {
       }
       const name = this.links ? 'Soul Line' : this.lineRails ? 'Pup ’n’ Grind' :
         this.perfect ? 'Perfect Air' : this.combo[0] === '360 Spin' ? 'Nunya 360' : 'Silver Streak'
-      this.emit('bank', points, this.repeat ? 'Repeat' : this.multiplier >= 3 ? name : this.combo.join(' + '))
+      const description = this.session ? this.combo.slice(-2).join(' / ') :
+        this.repeat ? 'Repeat' : this.multiplier >= 3 ? name : this.combo.join(' + ')
+      this.emit('bank', points, description)
       if (this.vert && new Set(this.airTricks).size >= 3 && !this.tape) this.getTape()
     }
     this.clearCombo()
@@ -138,7 +159,11 @@ export class Run {
   }
 
   launch(velocity) {
+    this.takeoffSpeed = velocity
+    this.charging = false
+    this.loadJump = this.jumpStrength = 0
     this.playerAir = true
+    this.grip = null
     this.airTricks = []
     this.vy = velocity
     this.onRamp = this.grind = null
@@ -148,6 +173,9 @@ export class Run {
   }
 
   takeoff(velocity) {
+    // Holding a crouch through the lip works too, but a timed release
+    // near the top gives a stronger extension.
+    if (this.charging && this.loadJump > .15 && !this.pump) this.pump = .25
     this.offRamp = true
     if (this.pump > .4) {
       this.perfect = true
@@ -188,6 +216,7 @@ export class Run {
       }
     }
     this.playerAir = false
+    this.impactSpeed = Math.abs(this.vy) || this.takeoffSpeed
     this.impact = 1
     this.vy = this.trickTime = 0
     this.pose = this.rotation = ''
@@ -213,6 +242,26 @@ export class Run {
     this.emit('move')
   }
 
+  // Physical buttons track the crouch from press to release. Discrete
+  // actions remain available for simulation, remapping, and replay.
+  press(key) {
+    if (this.done || this.turn || this.hit > .5) return
+    if (key === 'jump' && !this.vert && !this.playerAir) {
+      this.charging = true
+      this.loadJump = 0
+      return
+    }
+    this.action(key)
+  }
+
+  release(key) {
+    if (key !== 'jump' || !this.charging) return
+    this.charging = false
+    this.jumpStrength = this.loadJump
+    this.loadJump = 0
+    if (!this.playerAir) this.action('jump')
+  }
+
   action(key) {
     if (this.done || this.hit > .5 || this.turn) return
     if (key === 'reverse') return this.reverse()
@@ -224,6 +273,11 @@ export class Run {
       return
     }
     if (!tricks[key]) return
+    if (this.charging) {
+      this.queued = key
+      this.queueTime = .5
+      return
+    }
     if (this.grind && !this.buffer) {
       const style = styles[key]
       if (!this.switchTime && style !== this.style) {
@@ -234,8 +288,12 @@ export class Run {
       }
       return
     }
-    // One tap can start a flat-ground trick. At a lip the same tap buffers the trick.
-    if (!this.playerAir || this.trickTime > .001) {
+    // In free skating a grab can be held through a rotation, or released
+    // while the hips are still turning. The angular clock is independent.
+    const reach = this.session && key === 'grab'
+    const rotating = this.trickTime > .001 && this.rotation !== 'grab'
+    if (reach && this.grip) return
+    if (!this.playerAir || (this.session ? rotating && !reach : this.trickTime>.001)) {
       if (!this.vert && !this.playerAir && !this.onRamp) this.buffer = .15
       this.queued = key
       this.queueTime = .42
@@ -246,21 +304,39 @@ export class Run {
     const remaining = this.vert || this.wall
       ? this.duration - this.flight
       : (this.vy + Math.sqrt(Math.max(0, this.vy ** 2 + 2 * g * this.y))) / g
-    if (remaining < .13) return
+    if (remaining < (this.session && !reach ? .32 : .13)) return
     let move = key
     if (key === 'grab' && Math.abs(this.steer) > .35) move = this.steer < 0 ? 'leftGrab' : 'rightGrab'
     const [name, points, pose] = tricks[move]
     this.airTricks.push(key)
-    this.pose = pose
-    this.rotation = key
-    this.trickTime = this.rotationDuration = Math.min(remaining, key === 'grab' ? .29 : .365)
+    if (reach) this.grip = { pose, start:this.time }
+    if (!reach || !rotating) {
+      this.pose = pose
+      this.rotation = key
+      this.rollDirection = this.inputX < -.15 ? -1 : 1
+      const duration = key === 'grab' ? .29 : this.session ? (key==='flip' ? .59 : .54) : .365
+      this.trickTime = this.rotationDuration = Math.min(remaining,duration)
+    }
     this.addMove(name, points)
     this.emit('trick')
   }
 
-  step(dt, keys) {
+  step(dt, keys, axes) {
     if (this.done) return
     this.time += dt
+    this.push = keys.has('push') ? (axes?.push ?? 1) : 0
+    this.brake = keys.has('brake') ? (axes?.brake ?? 1) : 0
+    this.inputX = axes?.steer ?? (Number(keys.has('right')) - Number(keys.has('left')))
+    this.steer = approach(this.steer, this.inputX, 30, dt)
+    if (this.charging) {
+      if (this.hit || this.playerAir) {
+        this.charging = false
+        this.loadJump = 0
+      } else {
+        this.loadJump = Math.min(1,this.loadJump + dt/.42)
+        if (this.queued && this.queueTime) this.queueTime = .5
+      }
+    }
     this.switchTime = Math.max(0, this.switchTime - dt)
     this.rush = Math.max(0, this.rush - dt)
     this.linking = keys.has('link')
@@ -280,15 +356,15 @@ export class Run {
     this.impact = Math.max(0, this.impact - 4 * dt)
     this.pump = Math.max(0, this.pump - dt)
     this.trickTime = Math.max(0, this.trickTime - dt)
+    if (this.grip && (!this.playerAir || (!keys.has('grab') && this.time-this.grip.start>.28))) this.grip=null
+    if (this.session && !this.trickTime && !this.grip) this.pose = ''
     this.queueTime = Math.max(0, this.queueTime - dt)
     if (this.queued && this.queueTime && this.playerAir && !this.trickTime) {
       this.action(this.queued)
       this.queued = null
     }
-    this.inputX = Number(keys.has('right')) - Number(keys.has('left'))
-    this.steer = approach(this.steer, this.inputX, 30, dt)
-    this.phase += dt * (5.8 + this.speed * .22)
-    if (this.park) parkStep(this, dt, keys)
+    this.phase += dt * (5.45 + Math.min(this.speed,19) * .19)
+    if (this.park) parkStep(this, dt)
     else if (this.hill) hillStep(this, dt, keys)
     else if (this.vert) this.vertStep(dt, keys)
     else this.streetStep(dt, keys)
@@ -321,7 +397,7 @@ export class Run {
       return
     }
     const downhill = this.index === 2
-    let target = keys.has('brake') ? (this.cruise ? 0 : 8) : keys.has('push') ? 17.5 : 13.2
+    let target = this.brake ? 13.2 - this.brake*(this.cruise ? 13.2 : 5.2) : 13.2+4.3*this.push
     if (downhill) target += 3.4
     if (!keys.has('brake')) {
       target += 3.5 * this.draft
@@ -336,7 +412,7 @@ export class Run {
     const steering = this.inputX * this.direction * (this.hit > .45 ? 4 : 9.55)
     this.vx = approach(this.vx, steering, this.playerAir ? 16 : 32, dt)
     this.x = clamp(this.x + this.vx * dt, -5.75, 5.75)
-    if (this.buffer > 0 && !this.playerAir) this.launch(this.grind ? 7.2 : 6.8)
+    if (this.buffer > 0 && !this.playerAir) this.launch((this.grind ? 7.2 : 6.8) + this.jumpStrength*1.8)
     this.buffer = Math.max(0, this.buffer - dt)
     if (this.playerAir) {
       this.y += this.vy * dt - .5 * gravity * dt * dt

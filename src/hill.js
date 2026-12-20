@@ -8,7 +8,9 @@ const curb = .45   // tallest edge the skates roll up without a jump
 export function initHill(r, course) {
   r.course = course
   r.d = 2
-  r.speed = 4
+  // Venice starts mid-descent. Carry enough speed for a well-timed
+  // first kicker to connect to the ledge. Campus retains its race start.
+  r.speed = r.index === 1 ? 4 : 17
   r.gravity = physics.gravity
   r.railLock = r.railT = r.lean = r.leanRate = r.wobble = 0
   r.through = null
@@ -63,7 +65,7 @@ export function hillStep(r, dt, keys) {
   const grade = r.grade = gradeAt(r.d)
   // What the rider puts in: a Soul Rush or a landed trick is a burst of power.
   const power = braking || r.hit > .36 ? 0 : r.rush > 0 ? p.rushPower : r.boost > 0 ? p.burstPower :
-    pushing ? p.sprintPower : r.speed < p.cruiseSpeed ? p.cruisePower : 0
+    pushing ? p.sprintPower*r.push : r.speed < p.cruiseSpeed ? p.cruisePower : 0
 
   if (r.grind) {
     const f = r.grind, slope = (f.h1 - f.h0) / f.length - grade * f.cos
@@ -87,7 +89,7 @@ export function hillStep(r, dt, keys) {
     } else if (r.buffer) {
       r.railLock = .45
       r.angle = clamp(r.angle + r.steer * .42, -1.2, 1.2)
-      r.launch(p.jump + Math.max(0, r.speed * (f.h1 - f.h0) / f.length))
+      r.launch(p.jump + 1.15*r.jumpStrength + Math.max(0, r.speed * (f.h1 - f.h0) / f.length))
     } else if (r.railT >= f.length || r.speed < 1.5) {
       r.railLock = .3
       r.launch(2.2)
@@ -108,7 +110,7 @@ export function hillStep(r, dt, keys) {
       const area = (braking || r.hit > .36 ? p.upright : power ? p.stride : p.tuck) * (1 - .3 * r.draft)
       r.speed = Math.max(0, r.speed + dt * drive(r.speed, {
         power, area, slope: rise - grade * dd0, strong: pushing || r.boost > 0 || r.rush > 0,
-        braking: (braking ? p.brake : 0) + (sliding ? p.slide : 0),
+        braking: r.brake * (p.brake + (sliding ? p.slide : 0)),
       }))
       // Fast and upright, the skates start to hunt. A tuck calms it.
       const over = Math.max(0, r.speed - p.wobble) / 3 * (power || braking ? 1 : 0)
@@ -188,7 +190,7 @@ export function hillStep(r, dt, keys) {
       }
     } else {
       r.tilt = approach(r.tilt, atan(rise - grade * dd), 16, dt)
-      if (r.buffer) r.launch(p.jump + Math.max(0, climb))
+      if (r.buffer) r.launch(p.jump + 1.15*r.jumpStrength + Math.max(0, climb))
       else if (r.y - next.h > Math.max(curb, travel * 1.3)) {
         // The ground fell away. Whatever the slope was doing to the rider
         // carries on as upward speed, and a timed pump adds a pop.

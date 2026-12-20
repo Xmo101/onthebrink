@@ -5,6 +5,7 @@ import * as menus from './menus.js'
 import { Run } from './run.js'
 import { Sound } from './sound.js'
 import { HUD } from './hud.js'
+import { GamepadInput, pollGamepad } from './gamepad.js'
 
 const game = document.querySelector('#game')
 const screen = document.querySelector('#screen')
@@ -32,11 +33,14 @@ let countdown, last, frame, record
 const held = new Set()
 const pressed = new Set()
 const hud = new HUD(document.querySelector('#hud'), input)
+const axes = { steer:0, push:1, brake:1 }
+const pad = new GamepadInput(padButton)
+let marker, drag
 const bindings = {
   ArrowUp:'push', ArrowDown:'brake', ArrowLeft:'left', ArrowRight:'right',
   KeyW:'push', KeyS:'brake', KeyA:'left', KeyD:'right',
   KeyZ:'spin', KeyX:'grab', KeyC:'flip', Space:'jump', KeyR:'reverse',
-  ShiftLeft:'link', ShiftRight:'link', KeyV:'link',
+  KeyQ:'lookBack', ShiftLeft:'link', ShiftRight:'link', KeyV:'link',
 }
 
 sound.setMuted(profile.muted)
@@ -62,6 +66,7 @@ function choose(i, audible = true) {
 function show(next, html, focus = 0) {
   view = game.dataset.view = next
   held.clear()
+  drag = null
   hud.visible(next === 'play')
   screen.innerHTML = html
   choices = [...screen.querySelectorAll('button[data-action]:not(.return)')]
@@ -71,6 +76,7 @@ function show(next, html, focus = 0) {
 }
 function mainMenu(i = 0) {
   world?.clear()
+  marker = null
   stage.hidden = true
   sound.setMode('menu')
   show('home', menus.title(profile), i)
@@ -94,7 +100,7 @@ function action(a) {
       break
     case 'park': start(4,false); break
     case 'hill': start(5,false); break
-    case 'practice': start(4,true); break
+    case 'practice': marker = null; start(4,true); break
     case 'story':
       story()
       break
@@ -122,27 +128,81 @@ function action(a) {
     case 'pause': pause(); break
     case 'resume': resume(); break
     case 'end': finish(); break
-    case 'retry': start(run.index,run.free); break
+    case 'retry': start(run.index,run.free,marker); break
+    case 'mark': setMarker(); resume(); break
     case 'back':
       if (view === 'pause') resume()
       else if (view === 'story' && profile.progress === 2) story()
       else if (view === 'help' && helpOrigin === 'pause') show('pause', menus.paused(run))
-      else if (view !== 'loading') mainMenu(view === 'help' ? 3 : view === 'free' ? 2 : view === 'tapes' ? 4 : 1)
+      else if (view !== 'loading') mainMenu(view === 'help' ? 5 : view === 'free' ? 4 : view === 'tapes' ? 6 : 3)
       break
     case 'home': mainMenu(); break
   }
 }
 
+function setMarker() {
+  if (!run.park || !run.free) return
+  const position = run.sessionMarker()
+  if (position) marker = position
+  hud.notify(position ? 'Start set' : 'Set a start on flat ground', !position)
+}
+
 function input(key, down) {
   if (view !== 'play') return
-  if (!down) held.delete(key)
-  else {
+  if (!down) {
+    if (held.delete(key) && countdown<=0) run.release(key)
+  } else if (!held.has(key)) {
     held.add(key)
-    if (countdown <= 0) run.action(key)
+    if (countdown<=0) run.press(key)
   }
 }
 
-window.addEventListener('pointerdown', () => sound.unlock())
+function padHeld(key) {
+  return pad.down.has(key) || (key==='push' && pad.down.has('up')) ||
+    (key==='brake' && pad.down.has('down'))
+}
+
+function padButton(key, down) {
+  if (down) hud.el.classList.add('gamepad')
+  if (view === 'loading') return
+  if (view !== 'play') {
+    if (!down) return
+    if (key==='pause' && view==='pause') resume()
+    else if (key==='jump') (choices[selected] ?? screen.querySelector('.return'))?.click()
+    else if (key==='flip' && view!=='home') action('back')
+    else if (key==='up' || key==='left' || key==='previous') choose(selected-1)
+    else if (key==='down' || key==='right' || key==='next') choose(selected+1)
+    return
+  }
+  if (down) {
+    if (key==='pause') return pause()
+    if (key==='reset') return action('retry')
+    if (key==='marker') return setMarker()
+    if (key==='hud') { hud.el.classList.toggle('clean'); return }
+  }
+  if (key==='up') key='push'
+  if (key==='down') key='brake'
+  if (!down && (padHeld(key) || [...pressed].some(code=>bindings[code]===key))) return
+  input(key,down)
+}
+
+window.addEventListener('pointerdown', () => {
+  hud.el.classList.remove('gamepad')
+  sound.unlock()
+},true)
+// The camera can orbit without steering the skater. Release to flow back
+// into the follow shot. Pointer capture keeps drags away from touch buttons.
+stage.addEventListener('pointerdown',e=>{
+  if (view!=='play' || e.button!==0 || drag) return
+  stage.setPointerCapture(e.pointerId)
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:0,pitch:0}
+})
+stage.addEventListener('pointermove',e=>{
+  if (drag?.id!==e.pointerId) return
+  drag.yaw=(drag.x-e.clientX)*Math.PI*2/innerWidth
+  drag.pitch=Math.max(-1,Math.min(1,(drag.y-e.clientY)*3/innerHeight))
+})
+stage.addEventListener('lostpointercapture',e=>{ if (drag?.id===e.pointerId) drag=null })
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if (e.repeat) {
@@ -150,6 +210,7 @@ window.addEventListener('keydown', e => {
     return
   }
   sound.unlock()
+  hud.el.classList.remove('gamepad')
   const key = e.code
   if (key === 'KeyM') return action('sound')
   if (key === 'KeyF') return action('fullscreen')
@@ -159,7 +220,12 @@ window.addEventListener('keydown', e => {
     return
   }
   if (view === 'play') {
-    if (key === 'KeyR' && !run.cruise) return action('retry')
+    if (key === 'KeyH') { hud.el.classList.toggle('clean'); return }
+    if (key === 'KeyL') return setMarker()
+    if (key === 'KeyR' && !run.cruise) {
+      if (e.shiftKey) marker = null
+      return action('retry')
+    }
     if (bindings[key]) {
       e.preventDefault()
       pressed.add(key)
@@ -184,7 +250,7 @@ window.addEventListener('keyup', e => {
   pressed.delete(e.code)
   const binding = bindings[e.code]
   for (const other of pressed) if (bindings[other] === binding) return
-  input(binding, false)
+  if (!padHeld(binding)) input(binding, false)
 })
 window.addEventListener('blur', () => { pressed.clear(); pause() })
 window.addEventListener('pagehide', pause)
@@ -206,7 +272,7 @@ game.addEventListener('click', e => {
   action(what)
 })
 
-async function start(i, free) {
+async function start(i, free, position) {
   cancelAnimationFrame(frame)
   const retry = world?.run?.index === i
   show('loading', '<h2 class="loading">Dropping <em>in…</em></h2>')
@@ -223,13 +289,15 @@ async function start(i, free) {
       hud.event(type, ...data)
       world.event(type, ...data)
     }, profile.sponsored, profile.tapes.length === 4)
+    if (position) run.restoreMarker(position)
+    if (!run.park || !run.free) marker = null
     stage.hidden = false
     world.load(run)
-    countdown = retry ? .45 : run.park ? 1 : 1.65
+    countdown = free ? -1 : retry ? .45 : run.park ? 1 : 1.65
     hud.init(run)
     world.draw(0)
     resume()
-    sound.play('tick')
+    if (countdown>0) sound.play('tick')
     if (document.hidden) pause()
   } catch (error) {
     console.error(error)
@@ -242,12 +310,15 @@ function pause() {
   if (view !== 'play') return
   cancelAnimationFrame(frame)
   sound.setMode('pause')
+  run.charging = false
+  run.loadJump = 0
   show('pause', menus.paused(run))
 }
 function resume() {
   sound.setMode(run.vert ? 'vert' : 'race')
   show('play','')
   for (const key of pressed) held.add(bindings[key])
+  for (const k of ['push','brake','left','right','link']) if (padHeld(k)) held.add(k)
   hud.draw(countdown)
   last = performance.now()
   frame = requestAnimationFrame(tick)
@@ -283,9 +354,15 @@ function tick(now) {
   } else {
     countdown -= dt
     const steps = Math.ceil(dt * 120)
-    for (let i=0; i<steps; i++) run.step(dt/steps, held)
-    sound.ride(run.speed, !run.playerAir, !!run.grind)
+    const digital = Number(held.has('right')) - Number(held.has('left'))
+    axes.steer = hud.analog || digital || pad.steer
+    axes.push = pad.down.has('up') ? 1 : pad.push || 1
+    axes.brake = pad.down.has('down') ? 1 : pad.brake || 1
+    for (let i=0; i<steps; i++) run.step(dt/steps, held, axes)
+    sound.ride(run.speed, !run.playerAir, !!run.grind, run)
   }
+  run.look = held.has('lookBack') ? Math.PI : drag?.yaw ?? pad.lookX*Math.PI
+  run.lookPitch = drag?.pitch ?? -pad.lookY
   world.draw(dt)
   hud.draw(countdown)
   if (run.done) finish()
@@ -293,3 +370,7 @@ function tick(now) {
 }
 
 mainMenu()
+pollGamepad(pad,()=>{
+  hud.el.classList.remove('gamepad')
+  pause()
+})

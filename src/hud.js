@@ -5,6 +5,7 @@ import './hud.css'
 
 const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits:0 }).format
 const moves = { spin:'Z Spin', grab:'X Grab', flip:'C Flip' }
+const padMoves = { spin:'X Spin', grab:'Y Grab', flip:'B Flip' }
 const touchMoves = { spin:'Spin', grab:'Grab', flip:'Flip' }
 
 // The map stays north-up. Mark the actual rails, launches and remaining paws.
@@ -15,6 +16,7 @@ function map(r) {
     <g fill="#ec936d">${parkRamps.map(feature).join('')}</g>
     <g fill="#afcfea">${parkRails.map(feature).join('')}</g>
     ${r.paws.map(paw => `<circle cx="${paw.x}" cy="${-paw.d}" r="3.6" fill="#ffdf16"/>`).join('')}
+    <line class="guide" hidden/>
     <path d="M0 -6L4 4L0 2L-4 4Z" fill="#5bffec" stroke="#091328" stroke-width="1"/>
   </svg>`
 }
@@ -27,10 +29,11 @@ const text = (element, value) => {
 export class HUD {
   constructor(el, input) {
     this.el = el
-    this.touch = window.matchMedia('(pointer:coarse), (max-width:740px)')
+    this.touch = window.matchMedia('(pointer:coarse)')
     let pointer, originX, turn
-    this.stopDrag = () => { pointer = turn = null }
-    const steer = key => {
+    this.stopDrag = () => { pointer = turn = null; this.analog = 0 }
+    const steer = (key, amount = 0) => {
+      this.analog = amount
       if (turn === key) return
       if (turn) input(turn,false)
       turn = key
@@ -55,7 +58,8 @@ export class HUD {
     el.addEventListener('pointermove', e => {
       if (pointer !== e.pointerId) return
       const x = e.clientX - originX
-      steer(x < -15 ? 'left' : x > 15 ? 'right' : null)
+      const amount = Math.sign(x)*clamp((Math.abs(x)-8)/48)
+      steer(amount < 0 ? 'left' : amount > 0 ? 'right' : null, amount)
     })
     el.addEventListener('lostpointercapture', e => {
       if (e.pointerId === pointer) {
@@ -80,11 +84,13 @@ export class HUD {
     this.message = ''
     this.until = this.tapeUntil = 0
     const { vert, index, free, cruise, park, stage } = run
+    this.practice = park && free
+    this.nextPaw = null
+    this.el.classList.toggle('practice',this.practice)
     const target = !free && (park || vert || index === 0) ? stage.target : null
-    const event = free ? 'Free skate' : run.trial ? 'Downhill run' : stage.event
+    const event = this.practice ? 'Free session' : free ? 'Free skate' : run.trial ? 'Downhill run' : stage.event
     const checkpoint = park ? icon('star') : vert ? icon('bolt') : index === 0 ? icon('skate') : icon('flag')
     this.el.innerHTML = `
-      <div class="wash"></div>
       <div class="readout">
         <div class="event">${icon('skate')}${event}</div>
         <div class="location">
@@ -93,27 +99,32 @@ export class HUD {
         </div>
         <div class="score"><strong></strong><span>${target ? '/ ' + fmt(target) : 'PTS'}</span></div>
       </div>
-      <div class="clock">
+      ${this.practice ? '' : `<div class="clock">
         <div class="task">${checkpoint}<b></b></div>
         <div class="time"></div>
         ${(vert || park) && free ? '' : '<div class="track"><div></div><i></i><i></i></div>'}
-      </div>
-      <div class="speed"><strong></strong><span>MPH</span></div>
-      ${park ? map(run) : ''}
+      </div>`}
+      <div class="speed"><strong></strong><span>mph</span></div>
+      ${park && !free ? map(run) : ''}
       <div class="energy"></div>
       <div class="found-tape"></div>
       <div class="feedback">
         <div class="balance"><b>Wheelie</b><i></i><span>Jump or release</span></div>
-        <div class="callout"></div>
         <div class="notice"></div>
         <div class="combo"><span></span><strong></strong></div>
       </div>
       <div class="hotkeys">
-        ${vert ? '' : '<span><kbd>←</kbd><kbd>→</kbd> Steer &nbsp; <kbd>↑</kbd> Push <kbd>↓</kbd> Brake</span>'}
+        ${vert ? '' : '<span><kbd>↑</kbd> Push</span><span><kbd>←</kbd><kbd>→</kbd> Steer</span>'}
         ${cruise ? '<span><kbd>R</kbd> Turn</span>' : ''}
-        <span><kbd>Space</kbd> ${vert ? 'Pump' : 'Jump / Pump'}</span>
-        <span><kbd>Z</kbd> Spin <kbd>X</kbd> Grab <kbd>C</kbd> Flip</span>
+        <span><kbd>Space</kbd> ${vert ? 'Pump' : 'Jump'}</span>
+        <span><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd> Tricks</span>
         ${vert ? '' : '<span><kbd>Shift</kbd> Link</span>'}
+      </div>
+      <div class="hotkeys padkeys">
+        ${vert ? '' : '<span><kbd>RT</kbd> Push</span><span><kbd>L</kbd> Steer</span>'}
+        <span><kbd>A</kbd> ${vert ? 'Pump' : 'Jump'}</span>
+        <span><kbd>X</kbd><kbd>Y</kbd><kbd>B</kbd> Tricks</span>
+        ${vert ? '' : '<span><kbd>LB</kbd> Link</span>'}
       </div>
       <div class="touch move">
         ${control('left',icon('arrows'),'Steer left')}${control('right',icon('arrows'),'Steer right')}
@@ -130,7 +141,7 @@ export class HUD {
     this.pips.forEach((pip,i) => pip.hidden = !run.rivals[i])
     this.paws = [...this.el.querySelectorAll('.radar circle')]
     this.refs = {}
-    for (const selector of ['.score strong','.task b','.time','.track div','.readout','.speed strong','.notice','.found-tape','.hotkeys','.combo','.combo span','.combo strong','.intro','.intro strong','.wash','.callout','.energy','.balance','.balance i','.radar path']) {
+    for (const selector of ['.score strong','.task b','.time','.track div','.readout','.speed strong','.notice','.found-tape','.hotkeys','.combo','.combo span','.combo strong','.intro','.intro strong','.guide','.energy','.balance','.balance i','.radar path']) {
       this.refs[selector] = this.el.querySelector(selector)
     }
   }
@@ -141,33 +152,51 @@ export class HUD {
       this.tapeUntil = this.run.time + 2.8
     }
     if (name === 'bank') {
-      const r = this.run
-      const streak = r.chain > 1 ? '  •  Streak ' + r.chain : ''
-      this.notify(label + '  +' + fmt(value) + streak)
+      this.notify(label + '   +' + fmt(value))
     }
-    if (name === 'goal' && this.run.park) {
+    if (name === 'goal' && this.run.park && !this.practice) {
       this.tapeUntil = this.run.time + 1.4
       text(this.refs['.found-tape'], value + '  +1,000')
     }
     if (name === 'break') this.notify('Lost balance!', true)
-    if (name === 'clear' && !this.run.sponsored) this.notify('Clean line!')
     if (name === 'hit') this.notify(value.type === 'gravel' ? 'Loose gravel!' : 'Wipeout!', true)
-    if (name === 'trick' || name === 'switch' || name === 'perfect') this.refs['.combo'].animate?.([{scale:1.25},{scale:1}],180)
   }
 
   notify(message, bad = false) {
     this.message = message
+    this.urgent = bad
     this.until = this.run.time + 1.15
     this.refs['.notice'].classList.toggle('bad', bad)
   }
 
-  draw(countdown) {
-    const r = this.run, e = this.refs
+  // Keep the hint on the map. Retain a nearby target between two close
+  // calls so the heading does not flick back and forth as you skate.
+  guide(r) {
+    const e = this.refs
+    e['.radar path'].setAttribute('transform', 'translate('+r.x+' '+(-r.d)+') rotate('+r.angle*180/Math.PI+')')
+    let distance = Infinity, closest
+    this.paws.forEach((pip,i) => {
+      const p = r.paws[i]
+      pip.style.display = p.used ? 'none' : ''
+      if (p.used) return
+      const meters = Math.hypot(p.x-r.x,p.d-r.d) - (this.nextPaw === p ? 1.5 : 0)
+      if (meters < distance) { closest = p; distance = meters }
+    })
+    this.nextPaw = closest
+    const line = e['.guide']
+    line.toggleAttribute('hidden',!closest || !r.pawCount)
+    if (closest && r.pawCount) {
+      line.setAttribute('x1',r.x)
+      line.setAttribute('y1',-r.d)
+      line.setAttribute('x2',closest.x)
+      line.setAttribute('y2',-closest.d)
+    }
+  }
+
+  progress(r,e) {
     const limit = r.vert || r.park ? r.stage.seconds : r.hill || (r.index === 2 && r.sponsored) ? r.stage.limit : 0
     const seconds = limit && !r.free ? Math.max(0, Math.ceil(limit - (r.finish ?? r.time))) : r.time
     text(e['.time'], pad(seconds / 60) + ':' + pad(seconds % 60))
-    text(e['.score strong'],fmt(r.score))
-    e['.readout'].classList.toggle('rolling', r.time >= 2 || !!r.score || !!r.pending)
     e['.time'].classList.toggle('urgent', !!limit && !r.free && seconds <= 10)
     let task
     if (r.trial) task = fmt(Math.max(0,r.stage.length - r.d)) + ' m to pier'
@@ -178,12 +207,7 @@ export class HUD {
     else task = r.free ? 'Free skate' : 'Calls ' + Math.min(4,r.callCount) + '/4'
     text(e['.task b'], task)
     e['.task b'].parentElement.classList.toggle('completed', !r.free && r.index !== 1 && r.metGoal())
-    e['.found-tape'].hidden = this.tapeUntil < r.time || !this.tapeUntil
-    e['.hotkeys'].classList.toggle('faded', r.time > 7 || !!r.pending || !!this.until)
-    if (r.park) {
-      e['.radar path'].setAttribute('transform', 'translate('+r.x+' '+(-r.d)+') rotate('+r.angle*180/Math.PI+')')
-      this.paws.forEach((pip,i) => pip.style.display = r.paws[i].used ? 'none' : '')
-    }
+    if (r.park) this.guide(r)
     if (e['.track div']) {
       const progress = r.vert || r.park ? 1 - r.time / limit : r.d / r.stage.length
       e['.track div'].style.transform = 'scaleX('+clamp(progress)+')'
@@ -191,39 +215,35 @@ export class HUD {
         if (!pip.hidden) pip.style.left = (clamp(r.rivals[i].d / r.stage.length)*100) + '%'
       })
     }
+  }
+
+  draw(countdown) {
+    const r = this.run, e = this.refs
+    if (!this.practice) this.progress(r,e)
+    text(e['.score strong'],fmt(r.score))
+    const moving = r.time >= 2 || !!r.score || !!r.pending
+    e['.readout'].classList.toggle('rolling',moving)
+    e['.found-tape'].hidden = this.tapeUntil < r.time || !this.tapeUntil
+    if (r.time > 3 || r.pending || r.inputX || this.until || (this.practice && r.speed > 10))
+      e['.hotkeys'].classList.add('faded')
     text(e['.speed strong'],String(Math.round(r.speed * 2.237)))
-    e['.intro'].hidden = countdown < -.6
-    if (countdown > -.6) {
-      text(e['.intro strong'],countdown <= 0 ? 'Go!' : String(Math.ceil(countdown)))
-    }
-    const wash = 'wash' + (r.rush ? ' rushing' : r.boost ? ' boosted' : r.hit > .6 ? ' hurt' : '')
-    if (e['.wash'].className !== wash) e['.wash'].className = wash
+    e['.intro'].hidden = countdown <= 0 || this.practice
+    if (countdown > 0) text(e['.intro strong'],String(Math.ceil(countdown)))
     e['.balance'].hidden = !r.manual
     if (r.manual) e['.balance i'].style.transform = 'scaleX('+r.manual/balanceTime+')'
-    let energy = r.rush ? 'Soul Rush!' : r.drafting ? 'Drafting' : r.boost ? 'Boost' : ''
+    let energy = r.rush ? 'Soul Rush' : r.drafting ? 'Draft' : r.boost ? 'Boost' : ''
     if (r.vert && !r.free) {
-      const labels = this.touch.matches ? touchMoves : moves
+      const labels = this.el.classList.contains('gamepad') ? padMoves : this.touch.matches ? touchMoves : moves
       energy = r.call.map(k => r.airTricks.includes(k) && r.playerAir ? '✓' : labels[k]).join(' + ')
     }
     text(e['.energy'], energy)
     e['.combo'].hidden = !r.pending
     if (r.pending) {
-      const line = r.combo.length > 3 ? '… + ' + r.combo.slice(-2).join(' + ') : r.combo.join(' + ')
+      const line = r.combo.slice(-2).join('  /  ')
       const mult = r.multiplier > 1 ? ' ×' + r.multiplier : ''
       text(e['.combo span'], line)
       text(e['.combo strong'], fmt(r.raw) + mult)
     }
-    text(e['.notice'], r.time < this.until && !r.pending ? this.message : '')
-    const hint = r.manual ? '' :
-      r.park && r.speed < 4 && !r.playerAir ? (this.touch.matches ? 'Slide on the bolt to skate' : 'Hold ↑ to skate') :
-      r.grind && r.style === 'Soul Grind' ? 'Tap a trick to switch grinds' :
-      r.onRamp || (r.vert && !r.playerAir && r.tilt > 0) ? 'Pump now!' :
-      r.playerAir && !r.pending && r.score < 1200 ? 'Pull a trick!' :
-      r.park && r.time < 8 && !r.playerAir && !r.grind ?
-        (this.touch.matches ? 'Slide on the bolt to steer' : 'Follow the gold paws') :
-      r.hill && r.playerAir && !r.airTricks.length && !r.hit && r.vy > -3 ? (this.touch.matches ? 'Tap Spin, Grab or Flip!' : 'Z spin, X grab, C flip!') :
-      r.hill && r.index === 0 && r.grinds < 2 && r.time > 5 && !r.grind && !r.playerAir ? 'Line up with a rail to grind!' :
-      r.index === 1 && r.time > 2 && r.time < 4 && r.speed < 15 ? 'Hold accelerate!' : ''
-    text(e['.callout'], (r.grind || !r.pending && r.time >= this.until) && countdown < -.45 ? hint : '')
+    text(e['.notice'], r.time < this.until && (this.urgent || !r.pending) ? this.message : '')
   }
 }

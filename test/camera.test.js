@@ -41,11 +41,11 @@ test('field of view and camera springs are consistent across refresh rates and r
     const r = new Run(5)
     const { camera,follow,draw }=setup(r,16/9)
     draw(0)
-    const start=camera.position.clone()
+    const start=camera.position.clone(), speed=r.speed
     Object.assign(r,{speed:23, steer:.5, boost:.4, angle:.4})
     for (let i=0;i<rate;i++) draw(1/rate)
     const pos=camera.position.clone(), fov=camera.fov
-    Object.assign(r,{speed:4,steer:0,boost:0,angle:0})
+    Object.assign(r,{speed,steer:0,boost:0,angle:0})
     follow.reset(r)
     draw(0)
     assert.ok(camera.position.distanceTo(start)<.001)

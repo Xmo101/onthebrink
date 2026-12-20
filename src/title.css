@@ -31,11 +31,11 @@
   translate: -50% -50%;
   transform: rotate(-4deg);
   display: grid;
-  font: 400 calc(2.66 * var(--size))/1 var(--display);
+  font: 400 calc(2.54 * var(--size))/1 var(--display);
   animation: menu-in .36s ease-out;
 }
 .chapters button {
-  height: 1.47em;
+  height: 1.31em;
   width: 10.7em;
   display: flex;
   align-items: center;
@@ -168,13 +168,13 @@
   .cover::after { background: linear-gradient(transparent 46%, #143caf22 56%, #032374c9 99%) }
   .splash { --center: 50% }
   .splash h1 { left: 51%; top: 47%; width: min(92vw, 44dvh) }
-  .chapters { top: 81%; font-size: min(7.5vw, 3.74dvh) }
+  .chapters { top: 81%; font-size: min(7vw, 3.56dvh) }
   #game[data-view="home"] #utility { right: auto; left: max(3%, env(safe-area-inset-left)); top: max(2%, env(safe-area-inset-top)) }
 }
 @media (pointer: coarse), (max-aspect-ratio: 9/10), (max-height: 510px) {
   .keytips { display: none }
 }
 @media (max-height: 510px) and (orientation: landscape) {
-  .chapters { font-size: clamp(16px, min(3.62vw,5.55dvh),30px); top: 68% }
+  .chapters { font-size: clamp(16px, min(3.62vw,5.2dvh),30px); top: 68% }
   .splash h1 { width: min(51%,82dvh); top: 3% }
 }

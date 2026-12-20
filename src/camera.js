@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { clamp,angleDelta,approach } from './motion.js'
 import { halfWidth, halfLength } from './park-layout.js'
+import { parkHeight } from './park.js'
 
 const { sin, cos, abs, max, min } = Math
 const smooth = THREE.MathUtils.smoothstep
@@ -13,6 +14,7 @@ export class FollowCamera {
   }
 
   reset(run) {
+    this.orbit = this.pitch = this.airDistance = 0
     this.chase = run.angle
     this.grade = run.grade || 0
     this.clearance = this.lift = this.boom = this.bank = this.forward = this.side = this.roll = 0
@@ -31,11 +33,25 @@ export class FollowCamera {
     // Build speed progressively. Zoom eases back in after a fast line.
     const pace = smooth(speed,3,r.hill ? 26 : 22)
     this.forward = follow(this.forward, pace,4)
-    this.boom = follow(this.boom,r.rush ? 1 : r.boost ? .53 : r.drafting ? .3 : 0,4)
+    this.boom = follow(this.boom, smooth(speed,15,28),3)
+    this.airDistance = follow(this.airDistance, smooth(jump,.15,4),5)
+    let look = r.look || 0
+    if (!r.park && !r.vert) {
+      // Orbit towards open space beside a wall. A full lateral view
+      // would otherwise place the lens in the skater's shoulder.
+      const margin = (r.hill ? 17.6 : 5.85)-abs(x)
+      const outside = Math.sign(x) * (r.direction || 1)
+      if (margin < 3.6 && outside*look < 0) {
+        const range = Math.asin(clamp(margin/5))
+        look = abs(look)>2.3 ? -look : -outside*min(range,abs(look))
+      }
+    }
+    this.orbit += angleDelta(this.orbit,look)*(cut ? 1 : 1-Math.exp(-(look ? 15 : 8)*dt))
+    this.pitch = follow(this.pitch,r.lookPitch || 0,12)
     this.bank = follow(this.bank,steer,7)
     this.side = follow(this.side, r.grind ? 1 : r.playerAir ? .42 : 0,6)
-    const fov = (r.vert ? 49.5 : r.park ? 57 : 53.5) + (portrait ? 15 : 0)
-      + this.forward * (r.vert ? 3 : 6) + 4*this.boom
+    const fov = (r.vert ? 47 : r.park ? 49.5 : 51) + (portrait ? 11 : 0)
+      + this.forward * (r.vert ? 2 : 5) + 2*this.boom + 1.5*this.airDistance
     if (abs(cam.fov-fov)>.009) {
       cam.fov=fov
       cam.updateProjectionMatrix()
@@ -45,35 +61,51 @@ export class FollowCamera {
     if (r.vert) {
       // Drift round to the landing side as the skater gets above the deck.
       const high = smooth(y,4.3,8)
-      const offset = (portrait ? 8.2 : 6.4) - high*.6
-      cam.position.set(x+offset, 2.2 + this.lift*.76, -d*.77 + 1.45)
-      cam.lookAt(x,1 + y*.74 + this.lift*.26,-d*.97)
+      const offset = (portrait ? 7.6 : 5.45) + high*.5
+      const angle = .31 + .32*sin(this.orbit)
+      cam.position.set(x+offset*cos(angle), 2.1 + this.lift*.79 + this.pitch, -d*.79 + offset*sin(angle))
+      cam.lookAt(x,.98 + y*.62 + this.lift*.32,-d*.97)
       cam.rotateZ(.02 * r.direction * this.bank)
       return
     }
 
-    const intro = r.hill ? 1-smooth(time,.2,2.35) : 0
+    const intro = r.hill ? 1-smooth(time,0,1.55) : 0
     const slope = r.grade || 0
     this.grade = follow(this.grade,slope,5.5)
     if (r.park || r.hill) {
-      const headingTarget = r.hill ? r.angle*.74 : r.angle
-      this.chase += angleDelta(this.chase,headingTarget)*(cut ? 1 : 1-Math.exp(-(r.hill ? 7.8 : 12)*dt))
+      // Ease the arc over a wall air. The lens turns at a more even rate
+      // than the body, which snaps to face the transition on re-entry.
+      const wall = r.park && r.wall
+      const headingTarget = wall ? wall.start+(wall.turn+wall.steer)*r.flight/r.duration :
+        r.hill ? r.angle*.78 : r.facing ?? r.angle
+      this.chase += angleDelta(this.chase,headingTarget)*(cut ? 1 : 1-Math.exp(-(r.hill ? 8.4 : wall ? 12 : 10)*dt))
     } else this.chase = r.cruise ? -heading : 0
 
     // Aim past a shoulder so the rider never completely hides the next rail.
-    const dx=sin(this.chase), dd=cos(this.chase)
-    const behind = (r.hill ? 5.45 : r.park ? 4.8 : 4.6) + (portrait ? 1.1 : 0)
-      + (r.hill ? 2.05 : .62)*this.forward + .43*this.boom + intro*1.8
-    const side = (portrait ? .43 : 1)*(.42+1.13*this.side + this.bank*.48)
+    const dx=sin(this.chase+this.orbit), dd=cos(this.chase+this.orbit)
+    const behind = (r.hill ? 4.75 : r.park ? 3.48 : 3.68) + (portrait ? 1.05 : 0)
+      + (r.hill ? 1.45 : .78)*this.forward + .33*this.boom + intro*1.36 + this.airDistance*.91
+    const side = (portrait ? .42 : 1)*(.69+.67*this.side + this.bank*.36)
     let cx = x - dx*behind + dd*side
     let cd = d - dd*behind - dx*side
-    let height = (r.hill ? 2.52 : r.park ? 2.58 : 2.27) + .34*this.forward - .27*this.side
-    let cy = base + height + this.grade*dd*behind + this.lift*.76 + intro*1.77
-    const aim = 3.55 + this.forward + intro*2.2
-    let ty = base + 1.0 + jump*.36 + this.lift*.42 - this.grade*dd*aim + intro*.82
+    const height = (r.hill ? 2.04 : 1.56) + .48*this.forward - .14*this.side + this.pitch*1.04
+    let cy = base + height + this.grade*dd*behind + this.lift*.78 + intro*1.28
+    const aim = 2.45 + this.forward + intro*1.85
+    const ty = base + .94 + jump*.38 + this.lift*.4 - this.grade*dd*aim + intro*.65 - this.pitch*.55
     if (r.park) {
       const deck = max(abs(cx)-halfWidth,abs(cd)-halfLength)
-      cy = max(cy,height + 1.92*smooth(deck,-3.5,0))
+      cy = max(cy, .75 + 3.06*smooth(deck,-4.5,.3))
+      // Check the straight line from the skater's hips to the lens. A
+      // ramp behind a stopped rider must not cover a low orbiting camera.
+      let raise = 0
+      for (let i=1; i<=7; i++) {
+        const t = i/7
+        const top = parkHeight(x+(cx-x)*t,d+(cd-d)*t)
+        const line = y+.85+t*(cy-y-.85)
+        raise = max(raise,min(3.2,(top+.18-line)/t))
+      }
+      this.clearance = follow(this.clearance,raise,raise>this.clearance ? 24 : 5)
+      cy += this.clearance
     } else if (r.hill) {
       cx=clamp(cx,-17.6,17.6)
       // Test historical terrain along the boom. When a wall or a bus would
@@ -90,11 +122,18 @@ export class FollowCamera {
     } else {
       cx = clamp(cx,-5.85,5.85)
     }
+    // A slide towards the wall during an existing side shot can still
+    // shorten the boom. Ease upwards and tilt down as a last resort.
+    const near = r.park ? 0 : 1-smooth(Math.hypot(cx-x,cd-d),.7,3.3)
+    cy += 2.8*near
     // Low-amplitude spring on the landing, with no steering lag in the rider.
-    const kick = .09 * sin(r.impact*Math.PI)
-    const aimSide = .13*side + .42*this.bank
+    const kick = .094 * sin(r.impact*Math.PI)*smooth(r.impactSpeed || 0,1,11) + .09*(r.loadJump || 0)
+    const aimSide = .11*side + .36*this.bank
+    // At the railings on a narrow course the boom shortens sideways.
+    // Keep looking through the rider even when orbiting against a wall.
+    const aimX = x + (x-cx+dd*side)*aim/behind + dd*aimSide
     cam.position.set(cx + jitter,cy - kick + jitter,-cd)
-    cam.lookAt(x+dx*aim+dd*aimSide,ty,-d-dd*aim+dx*aimSide)
+    cam.lookAt(aimX+(x-aimX)*near,ty+(y+.75-ty)*near,-d+(-dd*aim+dx*aimSide)*(1-near))
     this.roll = follow(this.roll, this.bank*(r.park ? -.044 : -.028), 9)
     cam.rotateZ(this.roll+jitter*.12)
   }

@@ -8,12 +8,13 @@ import { buildCanyon } from './canyon.js'
 import { coast, bendCanyon, cassette } from './scenery.js'
 import { clamp } from './motion.js'
 import { createRiderShadow } from './rider-shadow.js'
+import { parkHeight } from './park.js'
 import { buildParkEnvironment } from './park-environment.js'
 import { buildParkSurfaces } from './park-surfaces.js'
 import { createOptics } from './optics.js'
 import { FollowCamera } from './camera.js'
 import { buildHill } from './hill-view.js'
-import { createTrails, createScuffs } from './trails.js'
+import { createScuffs } from './trails.js'
 import { createPaws } from './paws.js'
 
 const builders = [buildBoardwalk, buildSchool, buildCanyon, buildVert]
@@ -44,19 +45,12 @@ function sparks(scene) {
   const dummy = new THREE.Object3D()
   const color = new THREE.Color()
   const bits = []
-  function burst(x,y,z,n,colors) {
-    for (let i=0; i<n; i++) {
-      const a = i*2.4
-      bits.push({x,y,z,vx:cos(a)*4,vy:Math.random()*4.5,vz:sin(a)*4,
-        life:.25 + Math.random()*.28, c:colors[i%colors.length]})
-    }
-  }
   const axis = new THREE.Vector3(0,1,0), tangent = new THREE.Vector3()
   const hot = [0xffac38,0xffde71,0xffffd8]
   let residue = 0
   function scrape(r,x,y,z,dt) {
     // Emit per metre. A lower frame rate still leaves a continuous streak.
-    residue += Math.min(15,r.speed*dt*10)
+    residue += Math.min(6,r.speed*dt*3.2)
     const dx = Math.sin(r.angle), dz = -Math.cos(r.angle)
     while (residue>=1) {
       residue--
@@ -65,7 +59,7 @@ function sparks(scene) {
       const v = 1+4*Math.random()
       bits.push({x:x-behind*dx,y:y+.04,z:z-behind*dz,
         vx:dz*spray - dx*v, vy:Math.random()*2.9, vz:-dx*spray - dz*v,
-        life:.09+Math.random()*.23, c:hot[Math.floor(3*Math.random())], spark:true})
+        life:.09+Math.random()*.23, c:hot[Math.floor(3*Math.random())]})
     }
   }
   function update(dt) {
@@ -79,14 +73,9 @@ function sparks(scene) {
       p.z += p.vz * dt
       p.vy -= 10 * dt
       dummy.position.set(p.x,p.y,p.z)
-      if (p.spark) {
-        tangent.set(p.vx,p.vy,p.vz).normalize()
-        dummy.quaternion.setFromUnitVectors(axis,tangent)
-        dummy.scale.set(.077,.67,.077).multiplyScalar(p.life)
-      } else {
-        dummy.rotation.set(p.life*5,p.x,p.z)
-        dummy.scale.set(.063,.19,.06).multiplyScalar(p.life)
-      }
+      tangent.set(p.vx,p.vy,p.vz).normalize()
+      dummy.quaternion.setFromUnitVectors(axis,tangent)
+      dummy.scale.set(.047,.42,.047).multiplyScalar(p.life)
       dummy.updateMatrix()
       mesh.setMatrixAt(mesh.count,dummy.matrix)
       mesh.setColorAt(mesh.count++,color.set(p.c))
@@ -94,7 +83,7 @@ function sparks(scene) {
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
   }
-  return { burst,scrape,update }
+  return { scrape,update }
 }
 
 export class World {
@@ -135,7 +124,7 @@ export class World {
       }
     })
     for (const resource of assets) resource.dispose()
-    this.scene = this.run = this.player = this.opponents = this.scuffs = this.trails = this.paws = this.fx = this.animate = this.props = null
+    this.scene = this.run = this.player = this.opponents = this.scuffs = this.paws = this.fx = this.animate = this.props = null
     this.sky = this.tape = this.bend = this.sun = null
     this.renderer.renderLists.dispose()
   }
@@ -144,7 +133,7 @@ export class World {
     // Restarts reuse the scene, textures and compiled programs.
     const previous = this.run
     if (previous && previous.index === run.index && !previous.hill === !run.hill && previous.silver === run.silver &&
-        previous.sponsored === run.sponsored) {
+        previous.free === run.free && previous.sponsored === run.sponsored) {
       this.run = run
       this.fx.update(1)
       this.resetView()
@@ -159,7 +148,7 @@ export class World {
     if (run.park) {
       this.animate = buildParkEnvironment(scene)
       buildParkSurfaces(scene)
-      this.paws = createPaws(scene,run)
+      if (!run.free) this.paws = createPaws(scene,run)
     } else if (run.hill) {
       this.animate = buildHill(scene,run.course,this.panorama)
     } else {
@@ -170,7 +159,6 @@ export class World {
     }
     if ((run.index === 0 && !run.hill) || run.index === 2 || run.park) this.sky = coast(scene,run.park,this.panorama)
     this.player = createRider(scene,run)
-    this.trails = createTrails(scene,this.player.root)
     this.scuffs = createScuffs(scene,this.player.root)
     this.opponents = run.rivals.map((_,i) => createRider(scene,run,true,i===1))
 
@@ -180,24 +168,14 @@ export class World {
 
   resetView() {
     this.follow.reset(this.run)
-    this.grind = this.air = this.shake = this.timer = 0
+    this.grind = this.air = this.pitch = this.shake = this.timer = 0
     this.camera.fov = 60
     this.camera.updateProjectionMatrix()
     this.camera.rotation.set(0,0,0)
   }
 
-  event(type,f) {
-    const {x,d} = this.run
-    const y = this.run.y + (this.run.base || 0)
-    if (type === 'tape') this.fx.burst(x,y+1,-d,12,[0xffca08,0xffef61,0xffffff])
-    if (type === 'goal') this.fx.burst(x, y+1.35,-d,36,[0xffe100,0xffa020,0xffffff])
-    if (type === 'rush') this.fx.burst(x,y+.3,-d,22,[0xff5c00,0xffa020,0xffe344])
-    if (type === 'hit' || type === 'break') {
-      this.shake = .23
-      this.fx.burst(x,y+.6,-d,23,[0xff5736,0x151622,0xffffff])
-    }
-    if (type === 'bank' && !this.run.vert) this.fx.burst(x,y+.25,-d,12,[0xffc35a,0xffffff])
-    if (type === 'land' && !this.run.vert) this.fx.burst(x,y+.1,-d,8,[0xfff6e1,0xcebfaf])
+  event(type) {
+    if (type === 'hit' || type === 'break') this.shake = .13
   }
 
   draw(dt) {
@@ -238,7 +216,7 @@ export class World {
       }
     }
     this.timer += dt
-    this.animate?.(this.timer,d,r.turn ? 0 : direction)
+    this.animate?.(this.timer,d,r.turn || Math.abs(r.look || 0)>1 ? 0 : direction)
     this.sky?.(x,d)
     this.bend?.(d)
     this.tape?.(this.timer,r)
@@ -256,20 +234,31 @@ export class World {
     const yaw = (direction === -1 ? PI : 0) + PI * turn * turn * (3 - 2*turn)
     const turnRatio = r.turn/.52
     const turnSide = x > 0 ? -1 : 1
-    const heading = r.park || r.hill ? -r.angle : yaw + direction * turnSide * PI * turnRatio**2 * (3 - 2*turnRatio)
+    const heading = r.park || r.hill ? -(r.facing ?? r.angle) : yaw + direction * turnSide * PI * turnRatio**2 * (3 - 2*turnRatio)
     const pitch = r.vert || r.park || r.hill ? r.tilt : r.onRamp ? .25 : 0
     mount.position.set(x,y,-d)
-    mount.rotation.set(pitch,heading - steer * (r.park || r.hill ? .05 : r.vert ? .1 : .28),r.hill ? -r.lean : 0,'YXZ')
+    this.pitch = r.vert || r.park || r.hill ? pitch : ease(this.pitch,pitch,dt,19)
+    const turnIn = r.park || r.hill ? -.04 * steer : r.vert ? -.1 * steer
+      : -Math.atan2(r.vx * r.direction,Math.max(7,speed)) * .72
+    const roll = r.hill && r.grind ? -r.lean : r.transitionRoll || 0
+    mount.rotation.set(this.pitch,heading + turnIn,roll,'YXZ')
     const progress = r.trickTime > 0 ? 1 - r.trickTime / r.rotationDuration : 0
     // A short load into the trick, a fast tuck and a slower opening out.
-    const spin = (progress - .076*sin(progress*2*PI))*PI*2
+    const spin = (progress - .11*sin(progress*2*PI))*PI*2
     const tuck = sin(progress*PI)
     pivot.rotation.set(r.rotation === 'flip' ? spin : -.13*tuck,
-      r.rotation === 'spin' ? spin : .19*tuck, (r.rotation === 'spin' ? -.26 : .16)*tuck,'YXZ')
+      r.rotation === 'spin' ? (r.rollDirection || 1)*spin : .19*tuck, (r.rotation === 'spin' ? -.26 : .16)*tuck,'YXZ')
+    const gravity = r.gravity || 18
+    const floor = r.hill ? r.course.surface(x,d).h : r.park ? parkHeight(x,d) : 0
+    const hang = r.vert || r.wall ? r.duration-r.flight :
+      (r.vy + Math.sqrt(Math.max(0,r.vy*r.vy + 2*gravity*(r.y-floor))))/gravity
+    const touchdown = r.playerAir ? 1 - THREE.MathUtils.smoothstep(hang,0,.22) : 0
+    const pushing = r.grind ? 0 : r.push || (r.speed < 10 && !r.park && !r.brake && !r.vert ? .65 : 0)
     this.player.pose({time:this.timer,phase,speed,steer,air:this.air,
-      trick:r.pose,grind:this.grind,manual:Number(!!r.manual),style:r.style,hit:clamp(hit * 1.9),stumble:clamp(sin(PI*hit/.95)*1.35),
-      crouch:Math.max(r.impact*.85,r.crouch ?? (r.pump > 0 ? 1 : r.boost > 0 ? .6 : 0))})
-    this.trails(r,dt,heading)
+      push:pushing, brake:r.brake, loadJump:r.loadJump, touchdown, landing:r.playerAir ? 0 : r.impact,
+      bank:r.hill && !r.grind ? r.lean : 0,
+      trick:r.playerAir && r.grip ? r.grip.pose : r.pose,grind:this.grind,manual:Number(!!r.manual),style:r.style,hit:clamp(hit * 1.9),stumble:clamp(sin(PI*hit/.95)*1.35),
+      crouch:r.crouch ?? (r.pump > 0 ? .78 : r.boost > 0 ? .26 : 0)})
     this.scuffs(r,dt,heading)
     this.player.shadow(r,r,dt)
     for (let i=0; i<this.opponents.length; i++) {
